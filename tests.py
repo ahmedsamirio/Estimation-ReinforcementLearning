@@ -60,8 +60,8 @@ class TestEstimation(unittest.TestCase):
 
 		env = Estimation()
 		_, _ = env.reset()
-		_, _, _ = env.step((_, 0, 1))
-		_, _, info = env.step((_, 0, 0))
+		_, _, _, _ = env.step((_, 0, 1))
+		_, _, _, info = env.step((_, 0, 0))
 		self.assertEqual(info['illegal_call'], 0)
 		action = [np.random.randn(n) for n in [52, 14, 4]]
 		action = process_action(action, env, info)
@@ -137,7 +137,7 @@ class TestEstimation(unittest.TestCase):
 		env = Estimation()
 		_, _ = env.reset()
 		env.phase_2 = True
-		env.last_player = 'D'
+		env.last_player = 3
 		env.order = 3
 		env.total_tricks = 10
 		info = env.update_info()

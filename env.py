@@ -57,6 +57,7 @@ class Estimation:
 		# current player order, and round no.
 		self.order = 0
 		self.round = 0
+		self.last_player = 3
 		
 		# initialize observation and action space
 		self.observation_space = Observation(self, self.state_func)
@@ -146,7 +147,7 @@ class Estimation:
 			if self.order > 3:
 				self.order = 0
 				self.round += 1
-				winner = self.evaulate_winner()
+				winner = self.evaluate_winner()
 
 				self.assign_tricks(winner)
 				self.update_record()
@@ -181,7 +182,7 @@ class Estimation:
 				if not self.dash:
 					self.multi[player].append('dash')
 					self.dash = True  # initialize a dash flag 
-					self.dash_players = list(player)
+					self.dash_players = [player]
 				elif self.dash and len(self.dash_players) < 2:
 					self.multi[player].append('dash')
 					self.dash_players.append(player)
@@ -250,7 +251,7 @@ class Estimation:
 		A method which reinitializes bid for players who didn't win in the bidding phase
 		"""
 		for player in self.players:
-			if player is not highest_player:
+			if player != highest_player:
 				self.bids[player] = 0
 
 
@@ -294,7 +295,7 @@ class Estimation:
 		info['played_cards'] = self.played
 		info['scores'] = self.scores
 
-		if self.phase_2 and self.current_player() is self.last_player:
+		if self.phase_2 and self.order == self.last_player:
 			info['last_call'] = True
 			info['illegal_call'] = 13 - self.total_tricks
 
@@ -379,7 +380,7 @@ class Estimation:
 		if len(self.table) == 1:
 			self.table_suit = card[1]
 
-	def evaulate_winner(self):
+	def evaluate_winner(self):
 		"""
 		A method to evaluate winner
 		"""
@@ -408,7 +409,7 @@ class Estimation:
 		A method which assigns tricks after a succesful round
 		"""
 		for player in self.players:
-			if player is winner:
+			if player == winner:
 				self.tricks[player].append(1)
 			else:
 				self.tricks[player].append(0)
@@ -437,10 +438,10 @@ class Estimation:
 			for player, outcome in outcomes.items():
 				if outcome == 1:
 					self.multi[player].append('onlywin')
-			if wins == 3:
-				for player, outcome in outcomes.items():
-					if outcome == 0:
-						self.multi[player].append('onlylose')
+		if wins == 3:
+			for player, outcome in outcomes.items():
+				if outcome == 0:
+					self.multi[player].append('onlylose')
 
 	def update_scores(self, reward=False):
 		"""
@@ -500,9 +501,9 @@ class Estimation:
 
 			if 'withrisk' in self.multi[player]:
 				if won:
-					self.scores[i] += 30
+					Y[i] += 30
 				else:
-					self.scores[i] -= 20
+					Y[i] -= 20
 
 			if 'withdoublerisk' in self.multi[player]:
 				if won:

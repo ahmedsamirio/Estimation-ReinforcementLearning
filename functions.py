@@ -48,7 +48,7 @@ def change_state(env):
     if env.bids:
         state[52] = env.bids[player] if not isinstance(env.bids[player], list) else 0
         for i, p in enumerate(other_players):
-            state[54+(i*2)] = env.bids[p] if not isinstance(env.bids[player], list) else 0
+            state[54+(i*2)] = env.bids[p] if not isinstance(env.bids[p], list) else 0
     # if players collected any tricks
     if env.tricks:
         state[53] = sum(env.tricks[player])
