@@ -1,4 +1,37 @@
 # Estimation-ReinforcementLearning
+
+A rules engine and self-play environment for the Estimation card game, on the way to a web app where people play against an RL model that keeps learning.
+
+## v2 engine (`estimation/`)
+- Full 18-hand games: bidding with Pass, Dash and a minimum of 4, calling with With, Risk and Double Risk, the five speed hands, and Sa'aydeh. See [RULES.md](./RULES.md).
+- One flat action space of 118 actions with a legal-action mask at every step, so agents can't make illegal moves.
+- Observations from each seat's own point of view, with no hidden cards leaked.
+- Baseline bots (`RandomBot`, `HeuristicBot`) and an arena that scores players over fixed deals and all seat rotations.
+- Pure Python plus numpy, about 2,000 hands a second on one CPU core with the heuristic bot.
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest -q tests            # rules tests
+python -m estimation.cli             # play a game in the terminal against 3 bots
+python -m estimation.arena           # HeuristicBot against RandomBots
+```
+
+```python
+from estimation import EstimationEnv
+import numpy as np
+
+env = EstimationEnv(n_hands=1)       # 1 = single hands for training, 18 = full games
+obs, info = env.reset(seed=0)
+while True:
+    action = np.random.choice(np.flatnonzero(info["legal_mask"]))
+    obs, rewards, done, info = env.step(action)   # rewards: per-seat hand scores when a hand ends
+    if done:
+        break
+```
+
+## v1 environment (2019)
+The original files (`env.py`, `functions.py`, `spaces.py`, `tests.py`, `example.py`) are kept as they were. The notes below describe them.
+
 An environment for training reinforcement learning algorithms on Estimation card game.
 
 ## Estimation Rules
