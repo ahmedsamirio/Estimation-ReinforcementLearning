@@ -8,12 +8,27 @@ A rules engine and self-play environment for the Estimation card game, on the wa
 - Observations from each seat's own point of view, with no hidden cards leaked.
 - Baseline bots (`RandomBot`, `HeuristicBot`) and an arena that scores players over fixed deals and all seat rotations.
 - Pure Python plus numpy, about 2,000 hands a second on one CPU core with the heuristic bot.
+- A batched self-play training environment (`SelfPlayVecEnv`) for masked PPO, with bots and past policy versions usable in any seat, and a PettingZoo AEC version. See [docs/ENV.md](./docs/ENV.md).
 
 ```bash
 pip install -r requirements.txt pytest
 python -m pytest -q tests            # rules tests
 python -m estimation.cli             # play a game in the terminal against 3 bots
 python -m estimation.arena           # HeuristicBot against RandomBots
+python -m estimation.bench           # speed of the engine and training envs
+```
+
+Self-play training env (one decision per game per step, batched over games):
+
+```python
+from estimation import SelfPlayVecEnv
+import numpy as np
+
+env = SelfPlayVecEnv(num_envs=256, n_hands=1, start_hand="random", reward_scale=1 / 20, seed=0)
+obs, mask, seat, pid = env.reset()             # obs [256, 579], mask [256, 118]
+for _ in range(1000):
+    actions = np.argmax(np.where(mask, np.random.rand(*mask.shape), -1), axis=1)
+    obs, mask, seat, pid, rewards, dones, infos = env.step(actions)   # rewards [256, 4], per seat
 ```
 
 ```python

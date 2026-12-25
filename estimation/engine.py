@@ -14,6 +14,10 @@ from .rules import DEFAULT_RULES, Rules
 
 BIDDING, CALLING, PLAYING, DONE, REDEAL = "bidding", "calling", "playing", "done", "redeal"
 
+_NUMBER_BIDS = [A.bid_action(n, s) for n in range(A.MIN_BID, A.MAX_BID + 1) for s in range(5)]
+_BIDS_WITH_DASH = [A.PASS, A.DASH] + _NUMBER_BIDS
+_BIDS_NO_DASH = [A.PASS] + _NUMBER_BIDS
+
 
 class IllegalAction(ValueError):
     pass
@@ -46,6 +50,7 @@ class Hand:
         self.tricks = []                # completed tricks: (leader, [(seat, card)], winner)
         self.voids = [[False] * 4 for _ in range(4)]  # voids[seat][suit], public knowledge
         self.history = []               # (seat, action)
+        self._legal = None              # cached legal_actions() for the current state
 
         first = (dealer + 1) % 4
         if self.speed:
@@ -78,12 +83,15 @@ class Hand:
         return suit_of(self.trick[0][1]) if self.trick else None
 
     def legal_actions(self):
+        """Legal action ids for the seat to act. The list is cached until the
+        next step, so treat it as read-only."""
+        if self._legal is None:
+            self._legal = self._compute_legal()
+        return self._legal
+
+    def _compute_legal(self):
         if self.phase == BIDDING:
-            acts = [A.PASS]
-            if sum(self.dashed) < self.rules.max_dashes:
-                acts.append(A.DASH)
-            acts += [A.bid_action(n, s) for n in range(A.MIN_BID, A.MAX_BID + 1) for s in range(5)]
-            return acts
+            return _BIDS_WITH_DASH if sum(self.dashed) < self.rules.max_dashes else _BIDS_NO_DASH
         if self.phase == CALLING:
             cap = self.call_cap()
             ks = list(range(cap + 1))
@@ -111,6 +119,7 @@ class Hand:
         if action not in self.legal_actions():
             raise IllegalAction(f"{A.action_str(action)} is not legal for seat {self.current} in {self.phase}")
         seat = self.current
+        self._legal = None
         self.history.append((seat, action))
         kind, payload = A.decode(action)
         if self.phase == BIDDING:
@@ -256,12 +265,17 @@ class Game:
     not count toward the 18.
     """
 
-    def __init__(self, seed=None, rules: Rules = DEFAULT_RULES, n_hands=None, dealer=0):
+    def __init__(self, seed=None, rules: Rules = DEFAULT_RULES, n_hands=None, dealer=0, start_hand=0):
+        """`start_hand` lets training start partway through a game (for
+        example at a speed hand); the game then plays `n_hands` hands from
+        there. The default plays hands 0..n_hands-1 as before."""
         self.rules = rules
         self.rng = random.Random(seed)
         self.n_hands = n_hands or rules.n_hands
+        assert 0 <= start_hand and start_hand + self.n_hands <= rules.n_hands, "hands must fit in one game"
+        self.start_hand = start_hand
         self.dealer = dealer
-        self.hand_index = 0
+        self.hand_index = start_hand
         self.totals = [0, 0, 0, 0]
         self.multiplier = 1
         self.hand_log = []   # per scored hand: dict with estimates, tricks, scores, multiplier
@@ -273,7 +287,7 @@ class Game:
 
     @property
     def done(self):
-        return self.hand_index >= self.n_hands
+        return self.hand_index >= self.start_hand + self.n_hands
 
     @property
     def current(self):

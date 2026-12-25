@@ -11,13 +11,14 @@ import time
 
 from .bots import HeuristicBot, RandomBot
 from .engine import Game
+from .selfplay import choose
 
 
 def play(players, seed, n_hands=18):
-    """players: list of 4 objects with .act(hand, seat). Returns final totals by seat."""
+    """players: list of 4 bots (.act(hand, seat)) or PolicyPlayers. Returns final totals by seat."""
     g = Game(seed=seed, n_hands=n_hands)
     while not g.done:
-        g.step(players[g.current].act(g.hand, g.current))
+        g.step(choose(players[g.current], g, g.current))
     return g.totals
 
 

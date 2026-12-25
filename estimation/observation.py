@@ -3,37 +3,49 @@
 Only information that seat could know is encoded: its own hand, everything
 played face up, the public bids, calls and tricks, and suits other players
 have shown they're out of. Other seats are listed relative to the viewer
-(0 = me, 1 = next to play after me, ...).
+(0 = me, 1 = next to play after me, 2 = across, 3 = the seat before me).
+
+The layout is versioned (`OBS_VERSION`) and written out section by section
+in docs/ENV.md, so the same vector can be rebuilt in JavaScript for a policy
+running in the browser. tests/fixtures/obs_golden.json pins the exact values.
 """
+
+import math
 
 import numpy as np
 
 from .cards import suit_of
 from .engine import BIDDING, CALLING, PLAYING
 
-# Layout (offsets into the vector).
+OBS_VERSION = 2
+
+# Layout: (name, size). Offsets follow in this order.
 _SECTIONS = [
-    ("hand", 52),
-    ("played_by", 4 * 52),     # cards each relative seat has played, this hand
+    ("hand", 52),              # my cards
+    ("played_by", 4 * 52),     # cards each relative seat has played this hand (current trick included)
     ("trick", 4 * 52),         # cards on the table now, by relative seat
-    ("phase", 3),
+    ("phase", 3),              # bidding, calling, playing
     ("trump", 6),              # C, D, H, S, NT, not chosen yet
     ("led", 5),                # led suit C, D, H, S or none
-    ("bid_number", 4),         # /13, by relative seat
-    ("bid_suit", 4 * 5),
+    ("bid_number", 4),         # bid number /13, by relative seat
+    ("bid_suit", 4 * 5),       # bid suit one-hot, by relative seat
     ("bid_kind", 4 * 4),       # not yet, pass, dash, number
-    ("estimate", 4),           # /13, 0 when not called yet
+    ("estimate", 4),           # call /13, 0 when not called yet
     ("has_called", 4),
-    ("tricks", 4),             # /13
+    ("tricks", 4),             # tricks won /13
     ("declarer", 4),
     ("last_caller", 4),
     ("to_play", 4),            # seat to act (always me when this is used to act)
-    ("voids", 4 * 4),
+    ("voids", 4 * 4),          # relative seat x suit, shown by not following
     ("totals", 4),             # game score /100
-    ("hand_index", 1),         # /18
-    ("speed", 1),
-    ("multiplier", 1),
-    ("total_called", 1),       # /13
+    ("hand_index", 1),         # hand number in the game (0..17) /18
+    ("speed", 1),              # 1 in speed hands 14..18
+    ("multiplier", 1),         # log2 of the Sa'aydeh multiplier /4
+    ("total_called", 1),       # sum of calls so far /13
+    # added in version 2
+    ("dealer", 4),             # dealer, by relative seat
+    ("need", 4),               # call minus tricks won /13, for seats that have called
+    ("call_cap", 1),           # most a non-declarer may call /13 (declarer's number, 13 in speed hands)
 ]
 OFFSETS = {}
 _o = 0
@@ -41,57 +53,92 @@ for _name, _n in _SECTIONS:
     OFFSETS[_name] = (_o, _o + _n)
     _o += _n
 OBS_SIZE = _o
+SECTIONS = tuple(_SECTIONS)
+
+_O = {k: v[0] for k, v in OFFSETS.items()}
+_PHASE = {BIDDING: 0, CALLING: 1, PLAYING: 2}
 
 
-def encode(game_or_hand, seat, totals=None, multiplier=1, n_hands=18):
-    """Encode for `seat`. Accepts a Game or a bare Hand."""
+def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
+    """Encode for `seat`. Accepts a Game, or a bare Hand plus game totals.
+
+    `out` may be a float32 array of OBS_SIZE to fill in place (it is cleared).
+    """
     hand = getattr(game_or_hand, "hand", game_or_hand)
     if hasattr(game_or_hand, "totals"):
-        totals, multiplier, n_hands = game_or_hand.totals, game_or_hand.multiplier, game_or_hand.n_hands
-    totals = totals or [0, 0, 0, 0]
-    v = np.zeros(OBS_SIZE, dtype=np.float32)
+        totals, multiplier = game_or_hand.totals, game_or_hand.multiplier
+    totals = totals or (0, 0, 0, 0)
+    if out is None:
+        v = np.zeros(OBS_SIZE, dtype=np.float32)
+    else:
+        v = out
+        v.fill(0.0)
+    O = _O
+    ones = [O["hand"] + c for c in hand.hands[seat]]   # positions set to 1.0
+    vi, vv = [], []                                       # other positions and values
 
-    def put(name, idx, value=1.0):
-        v[OFFSETS[name][0] + idx] = value
-
-    rel = [(seat + i) % 4 for i in range(4)]  # relative index -> absolute seat
-    for c in hand.hands[seat]:
-        put("hand", c)
-    for r, s in enumerate(rel):
-        for c in hand.played[s]:
-            put("played_by", r * 52 + c)
+    for r in range(4):
+        s = (seat + r) % 4
+        o = O["played_by"] + r * 52
+        ones += [o + c for c in hand.played[s]]
         b = hand.bids[s]
         if b is None:
-            put("bid_kind", r * 4 + 0)
+            ones.append(O["bid_kind"] + r * 4)
         elif b == "pass":
-            put("bid_kind", r * 4 + 1)
+            ones.append(O["bid_kind"] + r * 4 + 1)
         elif b == "dash":
-            put("bid_kind", r * 4 + 2)
+            ones.append(O["bid_kind"] + r * 4 + 2)
         else:
-            put("bid_kind", r * 4 + 3)
-            put("bid_number", r, b[0] / 13)
-            put("bid_suit", r * 5 + b[1])
-        if hand.estimates[s] is not None:
-            put("estimate", r, hand.estimates[s] / 13)
-            put("has_called", r)
-        put("tricks", r, hand.tricks_won[s] / 13)
+            ones.append(O["bid_kind"] + r * 4 + 3)
+            ones.append(O["bid_suit"] + r * 5 + b[1])
+            vi.append(O["bid_number"] + r)
+            vv.append(b[0] / 13)
+        est = hand.estimates[s]
+        if est is not None:
+            ones.append(O["has_called"] + r)
+            vi += [O["estimate"] + r, O["need"] + r]
+            vv += [est / 13, (est - hand.tricks_won[s]) / 13]
+        vi.append(O["tricks"] + r)
+        vv.append(hand.tricks_won[s] / 13)
         if hand.declarer == s:
-            put("declarer", r)
+            ones.append(O["declarer"] + r)
         if hand.last_caller == s:
-            put("last_caller", r)
+            ones.append(O["last_caller"] + r)
         if hand.current == s:
-            put("to_play", r)
+            ones.append(O["to_play"] + r)
+        if hand.dealer == s:
+            ones.append(O["dealer"] + r)
+        vo = hand.voids[s]
         for suit in range(4):
-            if hand.voids[s][suit]:
-                put("voids", r * 4 + suit)
-        put("totals", r, totals[s] / 100)
-    for s, c in hand.trick:
-        put("trick", rel.index(s) * 52 + c)
-    put("phase", {BIDDING: 0, CALLING: 1, PLAYING: 2}.get(hand.phase, 2))
-    put("trump", 5 if hand.trump is None else hand.trump)
-    put("led", 4 if not hand.trick else suit_of(hand.trick[0][1]))
-    put("hand_index", 0, hand.hand_index / n_hands)
-    put("speed", 0, float(hand.speed))
-    put("multiplier", 0, float(multiplier))
-    put("total_called", 0, hand.total_called() / 13)
+            if vo[suit]:
+                ones.append(O["voids"] + r * 4 + suit)
+        vi.append(O["totals"] + r)
+        vv.append(totals[s] / 100)
+
+    o = O["trick"]
+    ones += [o + ((s - seat) % 4) * 52 + c for s, c in hand.trick]
+    ones.append(O["phase"] + _PHASE.get(hand.phase, 2))
+    ones.append(O["trump"] + (5 if hand.trump is None else hand.trump))
+    ones.append(O["led"] + (4 if not hand.trick else suit_of(hand.trick[0][1])))
+    if hand.speed:
+        ones += [O["speed"], O["call_cap"]]
+    elif hand.declarer is not None:
+        vi.append(O["call_cap"])
+        vv.append(hand.bids[hand.declarer][0] / 13)
+    vi += [O["hand_index"], O["multiplier"], O["total_called"]]
+    vv += [hand.hand_index / hand.rules.n_hands,
+           math.log2(multiplier) / 4 if multiplier > 0 else 0.0,
+           hand.total_called() / 13]
+    v[ones] = 1.0
+    v[vi] = vv
     return v
+
+
+def describe(v):
+    """Readable dict of the non-zero parts of an encoded vector, for debugging."""
+    out = {}
+    for name, (a, b) in OFFSETS.items():
+        nz = {int(i): float(v[a + i]) for i in np.flatnonzero(v[a:b])}
+        if nz:
+            out[name] = nz
+    return out
