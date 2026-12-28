@@ -168,6 +168,11 @@ def test_declarer_with_and_plain_calls():
     assert s[3] == -1 - 10
 
 
+def test_missed_with_loses_ten():
+    # seat 1 calls the declarer's 5 and wins 4; seat 2 misses too, so no only-loser penalty
+    assert score([5, 5, 2, 2], [5, 4, 3, 1])[1] == -1 - 10
+
+
 def test_risk_levels_for_last_caller():
     # total 11 (2 under): risk made
     assert score([4, 3, 2, 2], [4, 3, 4, 2])[3] == 2 + 20
@@ -183,10 +188,12 @@ def test_dash_scores_and_under_bonus():
     dashed = (False, True, False, False)
     over = score([6, 0, 4, 4], [6, 0, 4, 3], dashed=dashed)       # total 14, over
     under = score([6, 0, 3, 2], [6, 0, 3, 4], dashed=dashed)      # total 11, under
-    assert over[1] == 23
-    assert under[1] == 23 + 10
+    assert over[1] == 25
+    assert under[1] == 33
     missed = score([6, 0, 3, 2], [6, 1, 3, 3], dashed=dashed)
-    assert missed[1] == -1 - 23 - 10
+    assert missed[1] == -1 - 33
+    missed_over = score([6, 0, 4, 4], [6, 1, 4, 2], dashed=dashed)
+    assert missed_over[1] == -1 - 25
 
 
 def test_only_winner_and_only_loser():

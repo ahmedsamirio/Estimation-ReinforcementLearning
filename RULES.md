@@ -38,9 +38,9 @@ Base: your call if you hit it exactly, otherwise minus the number of tricks you 
 | Situation | Made | Missed |
 |---|---|---|
 | Declarer | +20 | −10 |
-| Dash | +23 | −23 |
-| Dash, when total calls are under 13 (extra) | +10 | −10 |
-| With (calling the declarer's number) | +20 | −20 |
+| Dash | +25 | −25 |
+| Dash, when total calls are under 13 (extra, 33 in all) | +8 | −8 |
+| With (calling the declarer's number) | +20 | −10 |
 | Risk (last caller, total 2+ from 13) | +20 | −10 |
 | Risk and With | +30 | −20 |
 | Double Risk (total 4+ from 13) | +30 | −20 |

@@ -17,9 +17,9 @@ class Rules:
 
     # Bonus (made, missed) pairs, added to the base score.
     declarer: tuple = (20, -10)
-    dash: tuple = (23, -23)
-    dash_under: tuple = (10, -10)   # extra for a Dash when total calls are under 13
-    with_: tuple = (20, -20)        # calling the declarer's number
+    dash: tuple = (25, -25)
+    dash_under: tuple = (8, -8)     # extra for a Dash when total calls are under 13 (33 in all)
+    with_: tuple = (20, -10)        # calling the declarer's number
     plain: tuple = (10, 0)          # any other exact call
     risk: tuple = (20, -10)
     risk_with: tuple = (30, -20)
