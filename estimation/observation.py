@@ -14,10 +14,11 @@ import math
 
 import numpy as np
 
+from . import actions as A
 from .cards import suit_of
 from .engine import BIDDING, CALLING, DASHING, PLAYING
 
-OBS_VERSION = 3
+OBS_VERSION = 4
 
 # Layout: (name, size). Offsets follow in this order.
 _SECTIONS = [
@@ -46,6 +47,14 @@ _SECTIONS = [
     ("first", 4),              # seat that acts first in the hand, by relative seat (replaced dealer in version 3)
     ("need", 4),               # call minus tricks won /13, for seats that have called
     ("call_cap", 1),           # most a non-declarer may call /13 (declarer's number, 13 in speed hands)
+    # added in version 4: the order things happened in
+    ("bids_made", 4 * 50),     # every bid or Super Call so far, by relative seat; bids only go up, so this gives their order
+    ("passed_at", 4),          # highest bid on the table when the seat passed: (its place among the 50 bids + 1) /50
+    ("trick_of", 52),          # number of the trick a card was played in (1..13) /13, 0 when not played
+    ("leaders", 13 * 4),       # who led each trick so far, current one included, by relative seat
+    # also version 4: the same numbers as estimate and need, one input per value, which networks learn from far more easily
+    ("call_is", 4 * 14),       # call 0..13, by relative seat, for seats that have called
+    ("need_is", 4 * 8),        # tricks still needed: over the call, 0, 1, .. 5, 6 or more
 ]
 OFFSETS = {}
 _o = 0
@@ -56,6 +65,7 @@ OBS_SIZE = _o
 SECTIONS = tuple(_SECTIONS)
 
 _O = {k: v[0] for k, v in OFFSETS.items()}
+_N_BIDS = A.CALL_OFFSET - A.BID_OFFSET
 _PHASE = {DASHING: 0, BIDDING: 1, CALLING: 2, PLAYING: 3}
 
 
@@ -95,9 +105,11 @@ def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
             vv.append(b[0] / 13)
         est = hand.estimates[s]
         if est is not None:
-            ones.append(O["has_called"] + r)
+            need = est - hand.tricks_won[s]
+            ones += [O["has_called"] + r, O["call_is"] + r * 14 + est,
+                     O["need_is"] + r * 8 + min(max(need, -1), 6) + 1]
             vi += [O["estimate"] + r, O["need"] + r]
-            vv += [est / 13, (est - hand.tricks_won[s]) / 13]
+            vv += [est / 13, need / 13]
         vi.append(O["tricks"] + r)
         vv.append(hand.tricks_won[s] / 13)
         if hand.declarer == s:
@@ -114,6 +126,32 @@ def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
                 ones.append(O["voids"] + r * 4 + suit)
         vi.append(O["totals"] + r)
         vv.append(totals[s] / 100)
+
+    # Order of the bidding. The first four actions of a bidding hand are the Dash Call round.
+    high = 0
+    for s, a in (hand.history[:4] if hand.speed else hand.history[4:]):
+        r = (s - seat) % 4
+        if a == A.PASS:
+            vi.append(O["passed_at"] + r)
+            vv.append(high / _N_BIDS)
+        elif a < A.CALL_OFFSET:
+            high = a - A.BID_OFFSET + 1
+            ones.append(O["bids_made"] + r * _N_BIDS + high - 1)
+        elif not hand.speed:
+            break
+
+    # Order of play.
+    for t, (leader, cards, _) in enumerate(hand.tricks):
+        ones.append(O["leaders"] + t * 4 + (leader - seat) % 4)
+        for _, c in cards:
+            vi.append(O["trick_of"] + c)
+            vv.append((t + 1) / 13)
+    t = len(hand.tricks)
+    if hand.leader is not None and t < 13:
+        ones.append(O["leaders"] + t * 4 + (hand.leader - seat) % 4)
+        for _, c in hand.trick:
+            vi.append(O["trick_of"] + c)
+            vv.append((t + 1) / 13)
 
     o = O["trick"]
     ones += [o + ((s - seat) % 4) * 52 + c for s, c in hand.trick]

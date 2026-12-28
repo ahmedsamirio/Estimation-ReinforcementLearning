@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from estimation import actions as A
-from estimation.arena import compare
+from estimation.arena import compare, compare_hands
 from estimation.bots import HeuristicBot, RandomBot
 from estimation.engine import BIDDING, CALLING, DASHING, PLAYING, Game
 from estimation.observation import OBS_SIZE, OBS_VERSION, OFFSETS, encode
@@ -105,6 +105,55 @@ def test_observation_is_relative_to_the_viewer():
         assert v[a + (h.declarer - viewer) % 4] == 1 and v[a:b].sum() == 1
         hand_part = v[OFFSETS["hand"][0]:OFFSETS["hand"][1]]
         assert sorted(np.flatnonzero(hand_part).tolist()) == sorted(h.hands[viewer])
+
+
+def test_observation_gives_the_order_of_bidding_and_of_play():
+    """Rebuild who bid what, when each seat passed, and every trick from the vector alone."""
+    rng = random.Random(5)
+    raised = 0
+    for g_seed in range(30):
+        g = Game(seed=g_seed, n_hands=1, start_hand=g_seed % 18)
+        bids, high, passed = [], 0, {}
+        while not g.done:
+            h, seat = g.hand, g.current
+            v = encode(g, seat)
+            part = {k: v[a:b] for k, (a, b) in OFFSETS.items()}
+            seen = sorted((int(i) % 50, (int(i) // 50 + seat) % 4) for i in np.flatnonzero(part["bids_made"]))
+            assert seen == bids                                      # ascending, so also in the order they were made
+            for s in range(4):
+                assert part["passed_at"][(s - seat) % 4] == pytest.approx(passed.get(s, 0) / 50)
+            tricks = [(leader, cards) for leader, cards, _ in h.tricks] + ([(h.leader, h.trick)] if h.leader is not None else [])
+            leaders = part["leaders"].reshape(13, 4)
+            assert leaders.sum() == len(tricks)
+            for t, (leader, cards) in enumerate(tricks):
+                assert leaders[t, (leader - seat) % 4] == 1
+                got = {(s + seat) % 4: c for s in range(4) for c in range(52)
+                       if part["played_by"][s * 52 + c] and round(part["trick_of"][c] * 13) == t + 1}
+                assert got == dict(cards)
+            phase = h.phase
+            a = rng.choice(g.legal_actions()) if phase != BIDDING or rng.random() < 0.5 else g.legal_actions()[:2][-1]
+            if A.BID_OFFSET <= a < A.CALL_OFFSET:
+                raised += any(s == seat for _, s in bids)
+                bids.append((a - A.BID_OFFSET, seat))
+                high = a - A.BID_OFFSET + 1
+            elif a == A.PASS and phase == BIDDING:
+                passed[seat] = high
+            g.step(a)
+    assert raised
+
+
+# ---------------------------------------------------------------- comparing players
+def test_compare_hands_scores_a_bot_against_itself_as_zero():
+    """Batched play has to put the results on the right seats and deals."""
+    def first_legal(obs, mask):
+        return mask.argmax(axis=1)
+
+    class FirstLegal:
+        def act(self, hand, seat):
+            return min(hand.legal_actions())
+    assert compare_hands(first_legal, FirstLegal(), deals=40)[0] == pytest.approx(0, abs=1e-6)
+    mean, margin = compare_hands(first_legal, HeuristicBot(), deals=40)
+    assert mean + margin < 0
 
 
 # ---------------------------------------------------------------- rewards
