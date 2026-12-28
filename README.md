@@ -9,6 +9,7 @@ A rules engine and self-play environment for the Estimation card game, on the wa
 - Baseline bots (`RandomBot`, `HeuristicBot`) and an arena that scores players over fixed deals and all seat rotations.
 - Pure Python plus numpy, about 2,000 hands a second on one CPU core with the heuristic bot.
 - A batched self-play training environment (`SelfPlayVecEnv`) for masked PPO, with bots and past policy versions usable in any seat, and a PettingZoo AEC version. See [docs/ENV.md](./docs/ENV.md).
+- A playable web table against three bots in [`web/`](./web/), with its own JavaScript engine that a test keeps in step with the Python one.
 
 ```bash
 pip install -r requirements.txt pytest

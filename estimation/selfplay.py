@@ -239,7 +239,10 @@ class TransitionRecorder:
         ... = env.step(actions)
         rec.reward(rewards, dones)
         ...
-        trajs = rec.trajectories(pid=0)   # list of dicts, one per (game, seat) episode
+        batch = rec.take_finished()       # finished episodes; the rest stay for the next batch
+
+    Keep one recorder for the whole run. A new one per batch would forget the
+    actions of games still in progress, so they would never get their reward.
     """
 
     def __init__(self, num_envs):
@@ -279,3 +282,20 @@ class TransitionRecorder:
                 continue
             groups.setdefault((row["env"], row["episode"], row["seat"]), []).append(row)
         return list(groups.values())
+
+    def take_finished(self):
+        """Remove and return the trajectories of all finished episodes.
+
+        Episodes still in progress stay in the recorder, so every action comes
+        out exactly once, with its final reward. Filter by row["pid"] if only
+        some policies are learning.
+        """
+        done, kept = {}, []
+        for row in self.rows:
+            if row["episode"] < self._episode[row["env"]]:
+                done.setdefault((row["env"], row["episode"], row["seat"]), []).append(row)
+            else:
+                self._last[row["env"], row["seat"]] = len(kept)
+                kept.append(row)
+        self.rows = kept
+        return list(done.values())
