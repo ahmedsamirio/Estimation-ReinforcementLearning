@@ -6,7 +6,7 @@ The pieces that turn the v2 engine into something masked PPO self-play can train
 |---|---|---|
 | `estimation/selfplay.py` | `SelfPlayVecEnv`: N games stepped together, one decision per game per step, bots and past policies in any seat. `TransitionRecorder`: puts each hand's rewards on the right seat's actions. `PolicyPlayer`: lets a policy sit at an arena table. | numpy |
 | `estimation/pz_env.py` | The same game as a PettingZoo AEC env (`env()` / `raw_env`), for tools that speak PettingZoo. Passes `pettingzoo.test.api_test`. | `pip install pettingzoo` |
-| `estimation/observation.py` | Per-seat observation, version 2, 579 floats. | numpy |
+| `estimation/observation.py` | Per-seat observation, version 3, 580 floats. | numpy |
 | `estimation/bench.py` | Speed check: `python -m estimation.bench`. | |
 
 ## Why this shape
@@ -17,19 +17,19 @@ The awkward part of turn-based multi-agent PPO is credit: a seat's score lands o
 
 For a league, `seating` gives each seat a controller: an int is a policy id handled by the caller (0 = learner, 1.. = frozen past versions), a bot (`RandomBot`, `HeuristicBot`) is played inside the env. The env returns the acting seat's policy id, so the trainer can batch the forward pass per policy.
 
-## Actions (unchanged, 118 ids)
+## Actions (118 ids)
 
 | Ids | Action | Phase |
 |---|---|---|
-| 0 | Pass | bidding |
-| 1 | Dash | bidding |
-| 2–51 | Bid n of suit s: `2 + (n - 4) * 5 + s`, n 4..13, s C, D, H, S, NT = 0..4 | bidding |
+| 0 | Pass | Dash Calls, bidding |
+| 1 | Dash Call | Dash Calls |
+| 2–51 | Bid n of suit s: `2 + (n - 4) * 5 + s`, n 4..13, s C, D, H, S, NT = 0..4 | bidding; in speed hands, a Super Call (n 8 or more) while calling |
 | 52–65 | Call k: `52 + k`, k 0..13 | calling |
 | 66–117 | Play card c: `66 + c` | playing |
 
-A card is `suit * 13 + rank`, suits C, D, H, S = 0..3, ranks 2..A = 0..12. The mask is the engine's `legal_actions()`, so it covers follow-suit, the Dash limit, the call cap and the last caller's "can't make 13" rule. Mixing phases in one head is fine because the mask always confines a decision to one phase's range.
+A card is `suit * 13 + rank`, suits C, D, H, S = 0..3, ranks 2..A = 0..12. The mask is the engine's `legal_actions()`, so it covers follow-suit, the two-players-on-zero limit, the auction's minimum raise, the call cap and the last caller's "can't make 13" rule. Mixing phases in one head is fine because the mask always confines a decision to one phase's range.
 
-## Observation (version 2, 579 floats)
+## Observation (version 3, 580 floats)
 
 Everything is from the acting seat's point of view. Other seats are relative: r = (seat − me) mod 4, so 0 is me, 1 plays after me, 2 is across, 3 plays before me. Nothing hidden is encoded: other seats' cards appear only once played (tests shuffle every unseen card between the other seats and check the vector doesn't change).
 
@@ -38,27 +38,29 @@ Everything is from the acting seat's point of view. Other seats are relative: r 
 | 0–51 | hand | 52 | my cards |
 | 52–259 | played_by | 208 | cards each relative seat has played this hand (current trick included), r * 52 + card |
 | 260–467 | trick | 208 | cards on the table now, r * 52 + card |
-| 468–470 | phase | 3 | bidding, calling, playing |
-| 471–476 | trump | 6 | C, D, H, S, NT, not chosen yet |
-| 477–481 | led | 5 | led suit C, D, H, S, or none |
-| 482–485 | bid_number | 4 | bid number / 13 |
-| 486–505 | bid_suit | 20 | r * 5 + suit |
-| 506–521 | bid_kind | 16 | r * 4 + (not yet, pass, dash, number) |
-| 522–525 | estimate | 4 | call / 13, 0 if not called |
-| 526–529 | has_called | 4 | |
-| 530–533 | tricks | 4 | tricks won / 13 |
-| 534–537 | declarer | 4 | |
-| 538–541 | last_caller | 4 | |
-| 542–545 | to_play | 4 | seat to act |
-| 546–561 | voids | 16 | r * 4 + suit, shown by not following |
-| 562–565 | totals | 4 | game score / 100 |
-| 566 | hand_index | 1 | hand number 0..17 / 18 |
-| 567 | speed | 1 | 1 in speed hands |
-| 568 | multiplier | 1 | log2(Sa'aydeh multiplier) / 4 |
-| 569 | total_called | 1 | sum of calls so far / 13 |
-| 570–573 | dealer | 4 | new in v2 |
-| 574–577 | need | 4 | (call − tricks won) / 13 for seats that have called; new in v2 |
-| 578 | call_cap | 1 | declarer's number / 13, or 1 in speed hands; new in v2 |
+| 468–471 | phase | 4 | Dash Calls, bidding, calling, playing |
+| 472–477 | trump | 6 | C, D, H, S, NT, not chosen yet |
+| 478–482 | led | 5 | led suit C, D, H, S, or none |
+| 483–486 | bid_number | 4 | latest bid (or Super Call) number / 13, kept after a pass |
+| 487–506 | bid_suit | 20 | r * 5 + suit |
+| 507–522 | bid_kind | 16 | r * 4 + flags (nothing yet, passed, dash, has bid); passed and has bid can both be 1 |
+| 523–526 | estimate | 4 | call / 13, 0 if not called |
+| 527–530 | has_called | 4 | |
+| 531–534 | tricks | 4 | tricks won / 13 |
+| 535–538 | declarer | 4 | |
+| 539–542 | last_caller | 4 | |
+| 543–546 | to_play | 4 | seat to act |
+| 547–562 | voids | 16 | r * 4 + suit, shown by not following |
+| 563–566 | totals | 4 | game score / 100 |
+| 567 | hand_index | 1 | hand number 0..17 / 18 |
+| 568 | speed | 1 | 1 in speed hands |
+| 569 | multiplier | 1 | log2(Sa'aydeh multiplier) / 4 |
+| 570 | total_called | 1 | sum of calls so far / 13 |
+| 571–574 | first | 4 | seat that acts first in the hand; replaced dealer in v3 |
+| 575–578 | need | 4 | (call − tricks won) / 13 for seats that have called; new in v2 |
+| 579 | call_cap | 1 | declarer's number / 13, or 1 in speed hands; new in v2 |
+
+Version 3 follows the Jawaker and Pocket Estimation rules: `phase` gained the Dash Call round, `bid_kind` became flags so a passed seat keeps showing its last bid, and `dealer` became `first`, because the previous declarer now acts first.
 
 Version 2 changes from the engine-v2 branch: added `dealer`, `need` and `call_cap`; `multiplier` is now log2 / 4 instead of the raw multiplier; `hand_index` is divided by the game length (18) rather than the episode length.
 
@@ -73,7 +75,7 @@ The table page's JS engine already matches the Python engine move for move. To r
 - `relative` (default): my hand score minus the average of the other three. Zero-sum, and the same number the arena reports, so it trains for beating the table rather than for big swings everyone shares.
 - `score`: my hand score as the game counts it (Sa'aydeh multiplier included).
 
-Hand scores spread wide: with masked random play a seat's per-hand score has a standard deviation of about 20, and the 1st to 99th percentile runs from about −56 to +84 (doubling from calls of 8+ and Sa'aydeh). `reward_scale=1/20` is a sensible start.
+Hand scores spread wide: with masked random play a seat's per-hand score has a standard deviation of about 20, and the 1st to 99th percentile runs from about −56 to +84 (measured before the version 3 rules). `reward_scale=1/20` is a sensible start.
 
 ## Episodes
 

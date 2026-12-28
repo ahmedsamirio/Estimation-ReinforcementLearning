@@ -3,7 +3,7 @@
 A rules engine and self-play environment for the Estimation card game, on the way to a web app where people play against an RL model that keeps learning.
 
 ## v2 engine (`estimation/`)
-- Full 18-hand games: bidding with Pass, Dash and a minimum of 4, calling with With, Risk and Double Risk, the five speed hands, and Sa'aydeh. See [RULES.md](./RULES.md).
+- Full 18-hand games: Dash Calls, an ascending auction with a minimum of 4, calling with With and Risk up to Triple, the five speed hands with Super Calls, and Sa'aydeh. See [RULES.md](./RULES.md).
 - One flat action space of 118 actions with a legal-action mask at every step, so agents can't make illegal moves.
 - Observations from each seat's own point of view, with no hidden cards leaked.
 - Baseline bots (`RandomBot`, `HeuristicBot`) and an arena that scores players over fixed deals and all seat rotations.
@@ -25,7 +25,7 @@ from estimation import SelfPlayVecEnv
 import numpy as np
 
 env = SelfPlayVecEnv(num_envs=256, n_hands=1, start_hand="random", reward_scale=1 / 20, seed=0)
-obs, mask, seat, pid = env.reset()             # obs [256, 579], mask [256, 118]
+obs, mask, seat, pid = env.reset()             # obs [256, 580], mask [256, 118]
 for _ in range(1000):
     actions = np.argmax(np.where(mask, np.random.rand(*mask.shape), -1), axis=1)
     obs, mask, seat, pid, rewards, dones, infos = env.step(actions)   # rewards [256, 4], per seat

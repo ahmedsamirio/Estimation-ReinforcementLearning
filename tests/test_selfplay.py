@@ -10,13 +10,14 @@ import pytest
 from estimation import actions as A
 from estimation.arena import compare
 from estimation.bots import HeuristicBot, RandomBot
-from estimation.engine import BIDDING, CALLING, PLAYING, Game
+from estimation.engine import BIDDING, CALLING, DASHING, PLAYING, Game
 from estimation.observation import OBS_SIZE, OBS_VERSION, OFFSETS, encode
 from estimation.selfplay import (PolicyPlayer, SelfPlayVecEnv, TransitionRecorder, choose, hand_rewards,
                                  legal_mask, random_masked_policy)
 
 GOLDEN = pathlib.Path(__file__).parent / "fixtures" / "obs_golden.json"
-PHASE_RANGE = {BIDDING: (A.PASS, A.CALL_OFFSET), CALLING: (A.CALL_OFFSET, A.PLAY_OFFSET),
+PHASE_RANGE = {DASHING: (A.PASS, A.DASH + 1), BIDDING: (A.PASS, A.CALL_OFFSET),
+               CALLING: (A.BID_OFFSET, A.PLAY_OFFSET),   # bid ids are Super Calls
                PLAYING: (A.PLAY_OFFSET, A.N_ACTIONS)}
 
 
@@ -47,9 +48,11 @@ def test_masks_match_engine_and_phase_ranges_over_full_games():
             assert m.any() and sorted(np.flatnonzero(m).tolist()) == sorted(legal)
             lo, hi = PHASE_RANGE[g.hand.phase]
             assert all(lo <= a < hi for a in legal)
+            if g.hand.phase == CALLING and not g.hand.speed:
+                assert min(legal) >= A.CALL_OFFSET
             obs = encode(g, g.current)
             ph = obs[OFFSETS["phase"][0]:OFFSETS["phase"][1]]
-            assert ph.sum() == 1 and ph[[BIDDING, CALLING, PLAYING].index(g.hand.phase)] == 1
+            assert ph.sum() == 1 and ph[[DASHING, BIDDING, CALLING, PLAYING].index(g.hand.phase)] == 1
             g.step(rng.choice(legal))
 
 
@@ -93,7 +96,7 @@ def test_observation_never_depends_on_other_seats_hidden_cards():
 
 def test_observation_is_relative_to_the_viewer():
     g = Game(seed=1)
-    for _ in range(9):  # into calling or play
+    while g.hand.phase in (DASHING, BIDDING):
         g.step(HeuristicBot().act(g.hand, g.current))
     h = g.hand
     a, b = OFFSETS["declarer"]
@@ -183,7 +186,7 @@ def test_random_start_hands_cover_speed_hands():
     env14 = SelfPlayVecEnv(num_envs=4, n_hands=5, start_hand=13, seed=0)
     obs, mask, *_ = env14.reset()
     assert all(s.game.hand.speed for s in env14.slots)
-    assert mask[:, A.CALL_OFFSET:A.PLAY_OFFSET].any(axis=1).all() and not mask[:, :A.CALL_OFFSET].any()
+    assert mask[:, A.CALL_OFFSET:A.PLAY_OFFSET].any(axis=1).all() and not mask[:, :A.BID_OFFSET].any()
     with pytest.raises(ValueError):
         SelfPlayVecEnv(n_hands=5, start_hand=14)
 

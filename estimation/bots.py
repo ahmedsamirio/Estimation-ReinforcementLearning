@@ -9,7 +9,7 @@ import random
 
 from . import actions as A
 from .cards import NO_TRUMP, rank_of, suit_of
-from .engine import BIDDING, CALLING, trick_winner
+from .engine import BIDDING, CALLING, DASHING, trick_winner
 
 
 class RandomBot:
@@ -47,6 +47,9 @@ class HeuristicBot:
     def act(self, hand, seat):
         legal = hand.legal_actions()
         cards = hand.hands[seat]
+        if hand.phase == DASHING:
+            weak = max(expected_tricks(cards, s) for s in range(5)) < 0.8
+            return A.DASH if weak and A.DASH in legal else A.PASS
         if hand.phase == BIDDING:
             return self._bid(cards, legal)
         if hand.phase == CALLING:
@@ -54,18 +57,21 @@ class HeuristicBot:
         return self._play(hand, seat, legal)
 
     def _bid(self, cards, legal):
-        best_suit = max(range(5), key=lambda s: expected_tricks(cards, s))
-        est = expected_tricks(cards, best_suit)
-        n = int(round(est))
-        if n >= A.MIN_BID:
-            return A.bid_action(min(n, A.MAX_BID), best_suit)
-        if est < 0.8 and A.DASH in legal:
-            return A.DASH
+        """Bid the tricks it expects in its best suit that still beats the table, else pass."""
+        est = [expected_tricks(cards, s) for s in range(5)]
+        for s in sorted(range(5), key=lambda s: -est[s]):
+            n = min(int(round(est[s])), A.MAX_BID)
+            if n >= A.MIN_BID and A.bid_action(n, s) in legal:
+                return A.bid_action(n, s)
         return A.PASS
 
     def _call(self, cards, trump, legal):
+        options = [A.decode(a) for a in legal]
+        supers = [p for kind, p in options if kind == "bid" and p[0] == int(round(expected_tricks(cards, p[1])))]
+        if supers:                                                # strong enough to change the trump
+            return A.bid_action(*max(supers))
         want = int(round(expected_tricks(cards, trump)))
-        ks = [A.decode(a)[1] for a in legal]
+        ks = [p for kind, p in options if kind == "call"]
         return A.call_action(min(ks, key=lambda k: (abs(k - want), k)))
 
     def _play(self, hand, seat, legal):

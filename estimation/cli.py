@@ -19,7 +19,7 @@ def show(hand, seat):
     print("Your cards:", " ".join(card_str(c) for c in hand.hands[seat]))
     for s in range(4):
         who = "You" if s == seat else f"Bot {s}"
-        print(f"  {who}: bid {hand.bids[s]}, call {hand.estimates[s]}, tricks {hand.tricks_won[s]}")
+        print(f"  {who}: {'Dash' if hand.dashed[s] else 'bid ' + str(hand.bids[s])}{' (passed)' if hand.passed[s] else ''}, call {hand.estimates[s]}, tricks {hand.tricks_won[s]}")
     if hand.phase == PLAYING and hand.trick:
         print("On the table:", ", ".join(f"{'You' if s == seat else 'Bot ' + str(s)} {card_str(c)}"
                                           for s, c in hand.trick))

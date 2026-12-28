@@ -1,9 +1,8 @@
 """Scoring values and rule switches, kept in one place so variants are easy.
 
-The defaults follow the full Estimation rule set (18 hands, minimum bid 4,
-Dash, With, Risk and Double Risk, Sa'aydeh). Jawaker's own rules page uses
-the same structure but leaves several values out, so anything it doesn't
-state is filled from that fuller rule set and documented in RULES.md.
+Point values come from Jawaker's rules page. Details it leaves open (Triple
+Risk, the auction, Super Call, limits on zero calls) follow Pocket Estimation
+and Koutchina; RULES.md lists which source settles what.
 """
 
 from dataclasses import dataclass
@@ -12,34 +11,27 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class Rules:
     n_hands: int = 18           # hands per game
-    n_bidding_hands: int = 13   # hands 1..13 have bidding; the rest are speed hands
-    max_dashes: int = 2
+    n_bidding_hands: int = 13   # hands 1..13 have an auction; the rest are speed hands
+    max_zeros: int = 2          # players on zero per hand, Dash Calls and calls of 0 together
 
-    # Bonus (made, missed) pairs, added to the base score.
-    declarer: tuple = (20, -10)
-    dash: tuple = (25, -25)
-    dash_under: tuple = (8, -8)     # extra for a Dash when total calls are under 13 (33 in all)
-    with_: tuple = (20, -10)        # calling the declarer's number
-    plain: tuple = (10, 0)          # any other exact call
-    risk: tuple = (20, -10)
-    risk_with: tuple = (30, -20)
-    double_risk: tuple = (30, -20)
-    double_risk_with: tuple = (40, -30)
+    # A made call scores the call plus `made`; a miss loses the difference.
+    made: int = 10
+    caller: int = 10            # added or lost by the declarer, and by a With
+    risk: int = 10              # added or lost per Risk level by the last caller
+    risk_distance: int = 2      # each 2 tricks between the total and 13 is one Risk level
+    max_risk: int = 3           # Triple Risk
+    dash_over: int = 25         # Dash Call, flat, when the calls total over 13
+    dash_under: int = 33        # Dash Call, flat, when they total under 13
     only_winner: int = 10
     only_loser: int = -10
 
-    # The last caller is in Risk when the total of calls is at least this far
-    # from 13, and in Double Risk at the second threshold.
-    risk_distance: int = 2
-    double_risk_distance: int = 4
+    # In a speed hand a call of at least this many may also change the trump.
+    super_call: int = 8
 
-    # Any call of 8 or more doubles every score of that hand.
-    big_call: int = 8
-    big_call_multiplier: int = 2
-
-    # When nobody makes their call (Sa'aydeh), the hand scores nothing and
-    # the next scored hand is multiplied by this (and again if it repeats).
+    # A hand nobody makes (Sa'aydeh), or an auction where everybody passes,
+    # multiplies the next hand by this, up to the maximum.
     saydeh_multiplier: int = 2
+    max_multiplier: int = 4
 
     # Trump for speed hands 14..18, in order: NT, spades, hearts, diamonds, clubs.
     speed_trumps: tuple = (4, 3, 2, 1, 0)

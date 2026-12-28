@@ -1,58 +1,57 @@
 # Rules implemented by the v2 engine
 
-The engine follows Jawaker's Estimation rules. Jawaker's rules page leaves
-several details out (minimum bid, exact Risk rule, most bonus values), so
-those come from the fuller published Estimation rule set, which also matches
-the scoring in the 2019 version of this repo. Every number below lives in
-`estimation/rules.py`, so a house-rules variant is one `Rules(...)` away.
+The engine follows Jawaker's Estimation rules, with the auction from Pocket
+Estimation. Neither publishes everything, so the last section lists which
+source settles each detail. Every number below lives in `estimation/rules.py`.
 
 ## Table and deal
 - 4 players, no partners, one 52-card deck, 13 cards each.
 - Cards rank 2 (low) to A (high). For bidding, suits rank Clubs < Diamonds < Hearts < Spades < No Trump.
 - Play moves to the next seat (`(seat + 1) % 4`), which stands for counter-clockwise.
-- A game is 18 scored hands. The dealer moves one seat each hand.
+- A game is 18 scored hands. The previous hand's declarer acts first; in the first hand it is the seat after the dealer.
 
-## Hands 1 to 13: bidding
-- Starting with the seat after the dealer, each player acts once: **Pass**, **Dash** (aim to win no tricks), or **bid** 4 to 13 tricks with a trump suit or No Trump.
-- At most 2 Dashes per hand.
-- The highest number wins and becomes the declarer; ties go to the higher suit, and an exact tie goes to whoever bid first. The declarer's suit is trump and their number is their call.
-- If nobody bids a number, the hand is re-dealt by the next dealer and does not count toward the 18.
+## Hands 1 to 13: Dash Calls and the auction
+- Before any bidding, each player in turn may make a **Dash Call** (aim to win no tricks). A Dash player sits out the auction and the calling.
+- The others then bid in an ascending auction: **bid** 4 to 13 tricks with a trump suit or No Trump, or **pass**. A bid must beat the highest so far by number, or by suit at the same number. A player who has been outbid may raise again; a pass is final.
+- When everyone else has passed, the highest bidder is the declarer. Their suit is trump and their number is their call.
+- If everybody passes, the hand is re-dealt, does not count toward the 18, and the next hand is doubled as after a Sa'aydeh.
 
 ## Calling
-- After the declarer, the other non-Dash players call in turn, from 0 up to the declarer's number. Dash players are fixed at 0.
+- After the declarer, the other non-Dash players call in turn, from 0 up to the declarer's number.
+- At most 2 players per hand may be on zero, counting Dash Calls and calls of 0 together.
 - Calling the declarer's number is **With**.
-- The last caller may not make the total of all calls equal 13. If the total ends at least 2 away from 13 the last caller is in **Risk**, and at least 4 away in **Double Risk**.
+- The last caller may not make the total of all calls equal 13, and carries the **Risk**: one level for each 2 tricks between the total and 13, up to Triple Risk.
 
 ## Hands 14 to 18: speed hands
-- No bidding. Trump is fixed: No Trump, Spades, Hearts, Diamonds, Clubs.
-- Everyone calls 0 to 13 in turn from the seat after the dealer; the last caller still can't make 13.
-- The first player to call the highest number is treated as the declarer and leads.
+- No Dash Calls and no auction. Trump is fixed: No Trump, Spades, Hearts, Diamonds, Clubs.
+- Everyone calls 0 to 13 in turn; the zero limit and the "can't make 13" rule still apply.
+- **Super Call:** a call of 8 or more may also name a new trump. A later Super Call has to be for a higher number. Calls already made stand.
+- The first player to call the highest number is treated as the declarer and leads. If that is also the last caller, they carry both the declarer and the Risk points.
 
 ## Play
 - The declarer leads the first trick. Players must follow the led suit if they can; otherwise any card, trump included.
 - The highest trump wins; with no trump in the trick, the highest card of the led suit wins. The winner leads next.
 
 ## Scoring (per hand)
-Base: your call if you hit it exactly, otherwise minus the number of tricks you were off by. Then add one bonus:
+These add up:
 
-| Situation | Made | Missed |
+| Part | Made | Missed |
 |---|---|---|
-| Declarer | +20 | −10 |
-| Dash | +25 | −25 |
-| Dash, when total calls are under 13 (extra, 33 in all) | +8 | −8 |
-| With (calling the declarer's number) | +20 | −10 |
-| Risk (last caller, total 2+ from 13) | +20 | −10 |
-| Risk and With | +30 | −20 |
-| Double Risk (total 4+ from 13) | +30 | −20 |
-| Double Risk and With | +40 | −30 |
-| Any other call | +10 | 0 |
+| Everyone except Dash Calls | your call + 10 | minus the tricks you were off by |
+| Declarer, or With | +10 | −10 |
+| Risk: last caller, total 2–3 from 13 | +10 | −10 |
+| Double Risk: total 4–5 from 13 | +20 | −20 |
+| Triple Risk: total 6 or more from 13 | +30 | −30 |
+| Only player to make it / only player to miss | +10 | −10 |
 
-Then:
-- The only player to make their call: +10. The only player to miss (three made it): −10.
-- If anyone called 8 or more, every score for the hand is doubled.
-- **Sa'aydeh:** if nobody makes their call, nobody scores and the next scored hand is doubled (and doubled again if it repeats).
+A Dash Call scores a flat ±25 when the calls total over 13 and ±33 when they total under, plus the only-winner or only-loser points.
 
-## Not modelled yet
-- Announcing a void suit ("Avoid") and asking for a re-deal because of it.
-- Super Call (changing the trump in a speed hand with a call of 8 or more), which Jawaker mentions without detail.
-- Dash in speed hands.
+**Sa'aydeh:** if nobody makes their call, nobody scores and the next hand is doubled. A second one in a row makes it ×4, which is the most it can be.
+
+## Where each rule comes from
+- [Jawaker](https://blog.jawaker.com/en/estimation-rules-en/): the scores for a made or missed call, declarer, With, Risk and Dash Call; Sa'aydeh at ×2 and ×4; who acts first; the zero limit; Super Call at 8 or more.
+- [Pocket Estimation](https://blog.pocketestimation.com/en-how-to-play-estimation/): raising in the auction, Dash Calls before it, doubling after everybody passes.
+- [Koutchina](https://koutchina.app/en/tools/estimation-calculator): the Risk ranges and Triple Risk, flat Dash Call scores, the ×4 maximum, no Dash Call in speed hands, how Super Calls override each other.
+- Our own reading: a pass is final, a Super Call has to change the trump, and declarer and Risk points add up in speed hands.
+
+"Avoid" (announcing a void suit) is only a reminder at the table, so the engine doesn't have an action for it. It does track shown voids.

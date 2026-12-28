@@ -15,21 +15,21 @@ import math
 import numpy as np
 
 from .cards import suit_of
-from .engine import BIDDING, CALLING, PLAYING
+from .engine import BIDDING, CALLING, DASHING, PLAYING
 
-OBS_VERSION = 2
+OBS_VERSION = 3
 
 # Layout: (name, size). Offsets follow in this order.
 _SECTIONS = [
     ("hand", 52),              # my cards
     ("played_by", 4 * 52),     # cards each relative seat has played this hand (current trick included)
     ("trick", 4 * 52),         # cards on the table now, by relative seat
-    ("phase", 3),              # bidding, calling, playing
+    ("phase", 4),              # dash calls, bidding, calling, playing
     ("trump", 6),              # C, D, H, S, NT, not chosen yet
     ("led", 5),                # led suit C, D, H, S or none
-    ("bid_number", 4),         # bid number /13, by relative seat
+    ("bid_number", 4),         # latest bid (or Super Call) number /13, by relative seat; kept after a pass
     ("bid_suit", 4 * 5),       # bid suit one-hot, by relative seat
-    ("bid_kind", 4 * 4),       # not yet, pass, dash, number
+    ("bid_kind", 4 * 4),       # flags: nothing yet, passed, dash, has bid (a seat can be both passed and has bid)
     ("estimate", 4),           # call /13, 0 when not called yet
     ("has_called", 4),
     ("tricks", 4),             # tricks won /13
@@ -43,7 +43,7 @@ _SECTIONS = [
     ("multiplier", 1),         # log2 of the Sa'aydeh multiplier /4
     ("total_called", 1),       # sum of calls so far /13
     # added in version 2
-    ("dealer", 4),             # dealer, by relative seat
+    ("first", 4),              # seat that acts first in the hand, by relative seat (replaced dealer in version 3)
     ("need", 4),               # call minus tricks won /13, for seats that have called
     ("call_cap", 1),           # most a non-declarer may call /13 (declarer's number, 13 in speed hands)
 ]
@@ -56,7 +56,7 @@ OBS_SIZE = _o
 SECTIONS = tuple(_SECTIONS)
 
 _O = {k: v[0] for k, v in OFFSETS.items()}
-_PHASE = {BIDDING: 0, CALLING: 1, PLAYING: 2}
+_PHASE = {DASHING: 0, BIDDING: 1, CALLING: 2, PLAYING: 3}
 
 
 def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
@@ -82,13 +82,13 @@ def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
         o = O["played_by"] + r * 52
         ones += [o + c for c in hand.played[s]]
         b = hand.bids[s]
-        if b is None:
-            ones.append(O["bid_kind"] + r * 4)
-        elif b == "pass":
+        if hand.passed[s]:
             ones.append(O["bid_kind"] + r * 4 + 1)
-        elif b == "dash":
+        elif hand.dashed[s]:
             ones.append(O["bid_kind"] + r * 4 + 2)
-        else:
+        elif b is None:
+            ones.append(O["bid_kind"] + r * 4)
+        if b is not None:
             ones.append(O["bid_kind"] + r * 4 + 3)
             ones.append(O["bid_suit"] + r * 5 + b[1])
             vi.append(O["bid_number"] + r)
@@ -106,8 +106,8 @@ def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
             ones.append(O["last_caller"] + r)
         if hand.current == s:
             ones.append(O["to_play"] + r)
-        if hand.dealer == s:
-            ones.append(O["dealer"] + r)
+        if hand.first == s:
+            ones.append(O["first"] + r)
         vo = hand.voids[s]
         for suit in range(4):
             if vo[suit]:
@@ -117,7 +117,7 @@ def encode(game_or_hand, seat, totals=None, multiplier=1, out=None):
 
     o = O["trick"]
     ones += [o + ((s - seat) % 4) * 52 + c for s, c in hand.trick]
-    ones.append(O["phase"] + _PHASE.get(hand.phase, 2))
+    ones.append(O["phase"] + _PHASE.get(hand.phase, 3))
     ones.append(O["trump"] + (5 if hand.trump is None else hand.trump))
     ones.append(O["led"] + (4 if not hand.trick else suit_of(hand.trick[0][1])))
     if hand.speed:

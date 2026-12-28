@@ -1,8 +1,9 @@
 """One flat integer action space for every phase of the game.
 
-    0            PASS              (bidding)
-    1            DASH              (bidding: aim to win no tricks)
-    2  .. 51     BID n of suit s   (n in 4..13, s in C, D, H, S, NT)
+    0            PASS              (no Dash Call, or out of the auction)
+    1            DASH              (Dash Call, before the auction: aim to win no tricks)
+    2  .. 51     BID n of suit s   (n in 4..13, s in C, D, H, S, NT); in a speed
+                                   hand, a Super Call: call n and make s trump
     52 .. 65     CALL k            (estimate k tricks, k in 0..13)
     66 .. 117    PLAY card c       (c in 0..51)
 
