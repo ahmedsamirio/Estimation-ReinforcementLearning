@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estimation table</title>
+<meta name="claude:search" content="A playable Estimation card game on a flat green felt table, laid out like mobile trick-taking card apps. You bid, call and play all 18 hands against three bots, with won and called counters, a trick in the middle, the last trick in a corner and a score sheet. The game log can be copied as JSON for reinforcement learning work.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--felt:#17784a;--felt2:#0d5333;--rim:#4a2a17;--ink:#fff;--soft:#cfe8da;--gold:#f4c64e;--teal:#4fe3c1;--red:#d6283a;--card:#fbfaf6;--panel:rgba(8,32,20,.92)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#2b170c;color:var(--ink);font:15px/1.4 Cairo,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 14px;background:#ffffff1f}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button:disabled{opacity:.3;cursor:default}
+#table{position:fixed;inset:0;border:clamp(8px,1.6vmin,16px) solid var(--rim);border-radius:clamp(18px,4vmin,48px);background:radial-gradient(ellipse at 50% 42%,#1f9a5f 0,var(--felt) 45%,var(--felt2) 100%);box-shadow:inset 0 0 0 3px #00000040,inset 0 0 60px #00000080;overflow:hidden}
+#table::after{content:"";position:absolute;inset:7%;border:2px solid #ffffff14;border-radius:40%;pointer-events:none}
+.bar{position:absolute;top:8px;left:10px;right:10px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;z-index:5}
+.chip{background:#00000047;border-radius:12px;padding:4px 12px;font-weight:700;display:flex;align-items:center;gap:8px;min-height:40px;white-space:nowrap}
+.mult{background:var(--gold);color:#3b2500;border-radius:8px;padding:0 7px;font-weight:800}
+.trump{font-size:20px;line-height:1}
+.red{color:var(--red)}
+.left{display:flex;gap:6px;flex-wrap:wrap}
+.icon{width:44px;padding:0;font-size:18px;background:#00000047}
+#last{display:flex;gap:2px;align-items:center;min-height:40px}
+#last .card{--w:26px}
+#last .lbl{font-size:12px;color:var(--soft);margin-inline-end:4px}
+.seat{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px;z-index:3;transition:filter .2s}
+.seat[data-s="1"]{right:clamp(8px,3vw,40px);top:40%;transform:translateY(-50%)}
+.seat[data-s="2"]{left:50%;top:clamp(54px,9vh,90px);transform:translateX(-50%)}
+.seat[data-s="3"]{left:clamp(8px,3vw,40px);top:40%;transform:translateY(-50%)}
+.seat[data-s="0"]{left:clamp(8px,3vw,40px);bottom:calc(var(--ch) + 22px)}
+.av{width:clamp(52px,8vmin,72px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:clamp(18px,3vmin,26px);border:3px solid #ffffff55;box-shadow:0 4px 10px #0006;position:relative}
+.turn .av{border-color:var(--gold);box-shadow:0 0 0 4px #f4c64e55,0 0 22px #f4c64e}
+.name{font-weight:700;font-size:13px;background:#00000059;border-radius:8px;padding:0 8px}
+.count{font-weight:800;font-size:15px;background:#fff;color:#123;border-radius:8px;padding:0 8px;min-width:46px;text-align:center}
+.count.ok{background:var(--teal)}
+.count.over{background:#ff8a8a}
+.tag{font-size:11px;font-weight:800;border-radius:6px;padding:0 6px;background:var(--gold);color:#3b2500}
+.tag.Dash{background:#9ad0ff;color:#06223a}
+.tag:empty{display:none}
+.bubble{position:absolute;white-space:nowrap;background:#fff;color:#123;font-weight:800;border-radius:12px;padding:2px 10px;box-shadow:0 3px 8px #0005;font-size:15px}
+.bubble:empty{display:none}
+.seat[data-s="1"] .bubble{right:110%;top:10px}
+.seat[data-s="3"] .bubble{left:110%;top:10px}
+.seat[data-s="2"] .bubble{left:115%;top:10px}
+.seat[data-s="0"] .bubble{left:110%;top:10px}
+.backs{font-size:11px;color:var(--soft)}
+#trick{position:absolute;left:50%;top:44%;width:0;height:0;z-index:2}
+#trick .card{position:absolute;--w:clamp(50px,8.5vmin,86px);transform:translate(calc(-50% + var(--x)*var(--w)*1.05),calc(-50% + var(--y)*var(--w)*.95)) rotate(var(--r));transition:transform .25s}
+#trick .card.win{box-shadow:0 0 0 3px var(--gold),0 6px 16px #0008}
+#hand{position:absolute;left:0;right:0;bottom:10px;height:var(--ch);display:flex;justify-content:center;z-index:4;padding:0 12px}
+:root{--cw:clamp(48px,min(9vw,13vh),104px);--ch:calc(var(--cw)*1.42)}
+#hand .card{--w:var(--cw);transition:transform .15s,filter .15s;flex:none}
+#hand .card.legal{transform:translateY(-14px);box-shadow:0 0 0 3px var(--teal),0 6px 14px #0007;cursor:pointer}
+.card.win{box-shadow:0 0 0 3px var(--gold),0 4px 10px #0007}
+#hand .card.dim{filter:brightness(.62)}
+#hand .card.legal:hover{transform:translateY(-22px)}
+.card{width:var(--w);height:calc(var(--w)*1.42);border-radius:calc(var(--w)*.1);background:var(--card);color:#1b1b22;box-shadow:0 3px 10px #0007;position:relative;font-weight:800;border:1px solid #0002}
+.card .ix{position:absolute;left:7%;top:3%;line-height:.95;text-align:center;font-size:calc(var(--w)*.3)}
+.card .ix b{display:block;font-size:.95em}
+.card .pip{position:absolute;right:8%;bottom:4%;font-size:calc(var(--w)*.55);line-height:1}
+.card.r{color:var(--red)}
+#panel{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:6;background:var(--panel);border:1px solid #ffffff2a;border-radius:18px;padding:14px;width:min(560px,calc(100vw - 40px));box-shadow:0 18px 50px #000a;display:grid;gap:10px}
+#panel:empty{display:none}
+#panel h2{margin:0;font-size:19px;line-height:1.2}
+#panel p{margin:0;color:var(--soft);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.row button{flex:1 1 44px}
+.row button.on{background:var(--gold);color:#3b2500;font-weight:800}
+.row .suit{font-size:22px}
+.go{background:var(--teal);color:#06261d;font-weight:800}
+.bids{display:flex;flex-wrap:wrap;gap:6px}
+.bids span{background:#ffffff17;border-radius:8px;padding:2px 8px;font-size:13px}
+#toast{position:absolute;left:50%;top:60px;transform:translateX(-50%);background:#000c;border-radius:12px;padding:8px 16px;z-index:8;font-weight:700;max-width:90vw;text-align:center}
+#toast:empty{display:none}
+#sheet{position:fixed;inset:0;background:#0009;z-index:10;display:grid;place-items:center;padding:16px}
+#sheet[hidden]{display:none}
+.box{background:#0b2a1b;border:1px solid #ffffff2a;border-radius:18px;padding:18px;width:min(620px,100%);max-height:92vh;overflow:auto;display:grid;gap:12px}
+.box h2{margin:0;font-size:24px;line-height:1.1}
+.box p{margin:0;color:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 6px;text-align:start;border-bottom:1px solid #ffffff1a}
+th{color:var(--soft);font-weight:700}
+td.n{text-align:end;font-variant-numeric:tabular-nums}
+.plus{color:var(--teal)}.minus{color:#ff8a8a}
+.scroll{overflow-x:auto}
+.menu{display:grid;gap:8px}
+.seg{display:flex;gap:6px}.seg button{flex:1}
+small{color:var(--soft);font-size:13px}
+@media (max-width:620px){#last .lbl,.wide{display:none}#last .card{--w:20px}.chip{padding:4px 8px}.bar{gap:4px}}
+#panel{max-height:calc(100% - 16px);overflow:auto}
+@media (max-height:520px){#panel button{min-height:38px}.seat[data-s="2"]{top:50px}#trick,#panel{top:42%}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="table">
+  <div class="bar">
+    <div class="left">
+      <button class="icon" id="bMenu" aria-label="Menu">☰</button>
+      <button class="icon" id="bScore" aria-label="Score sheet">≡</button>
+      <div class="chip" id="info"></div>
+    </div>
+    <div class="chip" id="round"></div>
+    <div class="chip" id="last"></div>
+  </div>
+  <div id="seats"></div>
+  <div id="trick"></div>
+  <div id="panel"></div>
+  <div id="hand"></div>
+  <div id="toast"></div>
+</div>
+<div id="sheet" hidden><div class="box" id="sheetBox"></div></div>
+<script>
+// Estimation rules engine, a line-by-line port of estimation/engine.py, rules.py,
+// actions.py and the HeuristicBot in bots.py (rl-env branch).
+// Action ids are the same as the Python engine's, so a Python or RL backend can
+// replace the bots without changing the UI.
+const EST = (() => {
+  const CLUBS = 0, DIAMONDS = 1, HEARTS = 2, SPADES = 3, NO_TRUMP = 4;
+  const SUIT_SYMBOLS = ['♣', '♦', '♥', '♠', 'NT'];
+  const SUIT_NAMES = ['Clubs', 'Diamonds', 'Hearts', 'Spades', 'No Trump'];
+  const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
+  const cardStr = c => RANKS[rankOf(c)] + SUIT_SYMBOLS[suitOf(c)];
+
+  const PASS = 0, DASH = 1, BID_OFFSET = 2, MIN_BID = 4, MAX_BID = 13, N_BID_SUITS = 5;
+  const CALL_OFFSET = BID_OFFSET + (MAX_BID - MIN_BID + 1) * N_BID_SUITS; // 52
+  const PLAY_OFFSET = CALL_OFFSET + 14; // 66
+  const N_ACTIONS = PLAY_OFFSET + 52; // 118
+  const bidAction = (n, s) => BID_OFFSET + (n - MIN_BID) * N_BID_SUITS + s;
+  const callAction = k => CALL_OFFSET + k;
+  const playAction = c => PLAY_OFFSET + c;
+  function decode(a) {
+    if (a === PASS) return ['pass', null];
+    if (a === DASH) return ['dash', null];
+    if (a >= BID_OFFSET && a < CALL_OFFSET) { const i = a - BID_OFFSET; return ['bid', [MIN_BID + Math.floor(i / N_BID_SUITS), i % N_BID_SUITS]]; }
+    if (a >= CALL_OFFSET && a < PLAY_OFFSET) return ['call', a - CALL_OFFSET];
+    if (a >= PLAY_OFFSET && a < N_ACTIONS) return ['play', a - PLAY_OFFSET];
+    throw new Error('unknown action ' + a);
+  }
+  function actionStr(a) { const [k, p] = decode(a); if (k === 'bid') return `bid ${p[0]} ${SUIT_SYMBOLS[p[1]]}`; if (k === 'call') return `call ${p}`; if (k === 'play') return `play ${cardStr(p)}`; return k; }
+
+  const RULES = {
+    n_hands: 18, n_bidding_hands: 13, max_zeros: 2,
+    made: 10, caller: 10, risk: 10, risk_distance: 2, max_risk: 3,
+    dash_over: 25, dash_under: 33, only_winner: 10, only_loser: -10,
+    super_call: 8, saydeh_multiplier: 2, max_multiplier: 4, speed_trumps: [4, 3, 2, 1, 0],
+  };
+  const DASHING = 'dashing', BIDDING = 'bidding', CALLING = 'calling', PLAYING = 'playing', DONE = 'done', REDEAL = 'redeal';
+  // In this order a later bid always beats an earlier one: number first, then suit.
+  const NUMBER_BIDS = [];
+  for (let n = MIN_BID; n <= MAX_BID; n++) for (let s = 0; s < 5; s++) NUMBER_BIDS.push(bidAction(n, s));
+
+  class Hand {
+    constructor(hands, dealer = 0, handIndex = 0, rules = RULES, first = null) {
+      this.rules = rules; this.dealer = dealer; this.handIndex = handIndex;
+      this.speed = handIndex >= rules.n_bidding_hands;
+      this.hands = hands.map(h => h.slice().sort((a, b) => a - b));
+      this.initialHands = this.hands.map(h => h.slice());
+      this.bids = [null, null, null, null]; this.passed = [false, false, false, false]; this.dashed = [false, false, false, false];
+      this.estimates = [null, null, null, null]; this.declarer = null; this.trump = null;
+      this.callOrder = []; this.lastCaller = null; this.tricksWon = [0, 0, 0, 0];
+      this.trick = []; this.leader = null; this.played = [[], [], [], []]; this.tricks = [];
+      this.history = [];
+      this.first = first === null ? (dealer + 1) % 4 : first;
+      this.order = [0, 1, 2, 3].map(i => (this.first + i) % 4);
+      this.current = this.first;
+      if (this.speed) {
+        this.trump = rules.speed_trumps[handIndex - rules.n_bidding_hands];
+        this.phase = CALLING; this.callOrder = this.order; this.lastCaller = this.order[3]; this.callPos = 0;
+      } else { this.phase = DASHING; this.dashPos = 0; }
+    }
+    get done() { return this.phase === DONE || this.phase === REDEAL; }
+    callCap() { return this.speed ? 13 : this.bids[this.declarer][0]; }
+    highBidder() {
+      let best = null;
+      for (let s = 0; s < 4; s++) if (this.bids[s] && (best === null || bidAction(...this.bids[s]) > bidAction(...this.bids[best]))) best = s;
+      return best;
+    }
+    zeros() { return [0, 1, 2, 3].filter(s => this.dashed[s] || this.estimates[s] === 0).length; }
+    totalCalled() { return this.estimates.reduce((a, e) => a + (e ?? 0), 0); }
+    ledSuit() { return this.trick.length ? suitOf(this.trick[0][1]) : null; }
+    legalActions() {
+      if (this.phase === DASHING) return this.dashed.filter(Boolean).length < this.rules.max_zeros ? [PASS, DASH] : [PASS];
+      if (this.phase === BIDDING) {
+        const best = this.highBidder(), floor = best === null ? -1 : bidAction(...this.bids[best]);
+        return [PASS, ...NUMBER_BIDS.filter(a => a > floor)];
+      }
+      if (this.phase === CALLING) {
+        let ks = Array.from({ length: this.callCap() + 1 }, (_, i) => i);
+        if (this.zeros() >= this.rules.max_zeros) ks.shift();
+        if (this.current === this.lastCaller) ks = ks.filter(k => this.totalCalled() + k !== 13);
+        const legal = ks.map(callAction);
+        if (this.speed) {
+          // Super Call: a big call that also changes the trump. It has to beat any earlier one by number.
+          const best = this.highBidder();
+          const low = best === null ? this.rules.super_call : Math.max(this.rules.super_call, this.bids[best][0] + 1);
+          for (const k of ks) if (k >= low) for (let s = 0; s < 5; s++) if (s !== this.trump) legal.push(bidAction(k, s));
+        }
+        return legal;
+      }
+      if (this.phase === PLAYING) {
+        const hand = this.hands[this.current], led = this.ledSuit();
+        if (led !== null) { const f = hand.filter(c => suitOf(c) === led); if (f.length) return f.map(playAction); }
+        return hand.map(playAction);
+      }
+      return [];
+    }
+    step(a) {
+      if (!this.legalActions().includes(a)) throw new Error(`${actionStr(a)} is not legal for seat ${this.current} in ${this.phase}`);
+      const seat = this.current; this.history.push([seat, a]);
+      const [kind, payload] = decode(a);
+      if (this.phase === DASHING) this._dash(seat, kind);
+      else if (this.phase === BIDDING) this._bid(seat, kind, payload);
+      else if (this.phase === CALLING) {
+        if (kind === 'bid') { this.bids[seat] = payload; this.trump = payload[1]; this._call(seat, payload[0]); }
+        else this._call(seat, payload);
+      } else this._play(seat, payload);
+    }
+    _dash(seat, kind) {
+      if (kind === 'dash') { this.dashed[seat] = true; this.estimates[seat] = 0; }
+      this.dashPos++;
+      if (this.dashPos < 4) { this.current = this.order[this.dashPos]; return; }
+      this.phase = BIDDING; this.current = this.order.find(s => !this.dashed[s]);
+    }
+    // An ascending auction: raise or pass, and a pass is final.
+    _bid(seat, kind, payload) {
+      if (kind === 'pass') this.passed[seat] = true; else this.bids[seat] = payload;
+      const active = [0, 1, 2, 3].filter(s => !this.passed[s] && !this.dashed[s]);
+      if (!active.length) { this.phase = REDEAL; this.current = null; return; }
+      const best = this.highBidder();
+      if (active.length > 1 || active[0] !== best) { this.current = [1, 2, 3, 4].map(i => (seat + i) % 4).find(s => active.includes(s)); return; }
+      this.declarer = best; [this.estimates[best], this.trump] = this.bids[best];
+      this.callOrder = [1, 2, 3].map(i => (best + i) % 4).filter(s => !this.dashed[s]);
+      this.lastCaller = this.callOrder[this.callOrder.length - 1];
+      this.callPos = 0; this.phase = CALLING; this.current = this.callOrder[0];
+    }
+    _call(seat, k) {
+      this.estimates[seat] = k; this.callPos++;
+      if (this.callPos < this.callOrder.length) { this.current = this.callOrder[this.callPos]; return; }
+      if (this.speed) { const top = Math.max(...this.estimates); this.declarer = this.callOrder.find(s => this.estimates[s] === top); }
+      this.phase = PLAYING; this.leader = this.declarer; this.current = this.declarer;
+    }
+    _play(seat, card) {
+      this.hands[seat] = this.hands[seat].filter(c => c !== card);
+      this.played[seat].push(card); this.trick.push([seat, card]);
+      if (this.trick.length < 4) { this.current = (seat + 1) % 4; return; }
+      const winner = trickWinner(this.trick, this.trump);
+      this.tricks.push([this.leader, this.trick.slice(), winner]);
+      this.tricksWon[winner]++; this.trick = []; this.leader = winner; this.current = winner;
+      if (this.tricks.length === 13) { this.phase = DONE; this.current = null; }
+    }
+    scores() { return scoreHand(this.estimates, this.tricksWon, this.declarer, this.dashed, this.lastCaller, this.rules); }
+  }
+  function trickWinner(trick, trump) {
+    const led = suitOf(trick[0][1]);
+    const trumps = trick.filter(([s, c]) => trump !== NO_TRUMP && suitOf(c) === trump);
+    const pool = trumps.length ? trumps : trick.filter(([s, c]) => suitOf(c) === led);
+    let best = pool[0]; for (const t of pool) if (rankOf(t[1]) > rankOf(best[1])) best = t;
+    return best[0];
+  }
+  const riskLevel = (total, rules = RULES) => Math.min(rules.max_risk, Math.floor(Math.abs(total - 13) / rules.risk_distance));
+  const RISK_NAMES = ['', 'Risk', 'Double Risk', 'Triple Risk'];
+  // what a seat is once the calls are in: Dash, Declarer, With, Risk, or a mix
+  function kindOf(est, s, declarer, dashed, lastCaller, rules = RULES) {
+    if (dashed[s]) return 'Dash';
+    const role = s === declarer ? 'Declarer' : est[s] === est[declarer] ? 'With' : '';
+    const risk = s === lastCaller ? RISK_NAMES[riskLevel(est.reduce((a, b) => a + b, 0), rules)] : '';
+    return [risk, role].filter(Boolean).join(' · ');
+  }
+  function scoreHand(est, won, declarer, dashed, lastCaller, rules = RULES) {
+    const total = est.reduce((a, b) => a + b, 0);
+    const made = [0, 1, 2, 3].map(s => est[s] === won[s]);
+    const info = { made, total_called: total, over: total > 13, saydeh: !made.some(Boolean),
+      kinds: [0, 1, 2, 3].map(s => kindOf(est, s, declarer, dashed, lastCaller, rules)) };
+    if (info.saydeh) return [[0, 0, 0, 0], info];
+    const scores = [0, 1, 2, 3].map(s => {
+      const sign = made[s] ? 1 : -1;
+      if (dashed[s]) return sign * (total > 13 ? rules.dash_over : rules.dash_under);
+      let x = made[s] ? est[s] + rules.made : -Math.abs(est[s] - won[s]);
+      if (est[s] === est[declarer]) x += sign * rules.caller;
+      if (s === lastCaller) x += sign * rules.risk * riskLevel(total, rules);
+      return x;
+    });
+    const nMade = made.filter(Boolean).length;
+    if (nMade === 1) scores[made.indexOf(true)] += rules.only_winner;
+    else if (nMade === 3) scores[made.indexOf(false)] += rules.only_loser;
+    return [scores, info];
+  }
+  // tag for a seat during a hand, before scoring (what the table shows)
+  function seatTag(h, s) {
+    if (h.dashed[s]) return 'Dash';
+    if (h.declarer === null || h.estimates[s] === null) return '';
+    if (h.estimates.every(e => e !== null)) return kindOf(h.estimates, s, h.declarer, h.dashed, h.lastCaller, h.rules);
+    return s === h.declarer ? 'Declarer' : h.estimates[s] === h.estimates[h.declarer] ? 'With' : '';
+  }
+
+  // seeded RNG (mulberry32) for repeatable deals
+  function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function deal(r) { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 51; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return [0, 1, 2, 3].map(p => d.slice(p * 13, p * 13 + 13).sort((a, b) => a - b)); }
+
+  class Game {
+    constructor(seed = 1, rules = RULES, nHands = null, dealer = 0, dealFn = null) {
+      this.rules = rules; this.seed = seed; this.rng = rng(seed); this.dealFn = dealFn;
+      this.nHands = nHands || rules.n_hands; this.dealer = dealer; this.handIndex = 0;
+      this.totals = [0, 0, 0, 0]; this.multiplier = 1; this.first = null; this.handLog = []; this.redeals = 0; this.actions = [];
+      this.hand = this._newHand();
+    }
+    _newHand() { return new Hand(this.dealFn ? this.dealFn(this) : deal(this.rng), this.dealer, this.handIndex, this.rules, this.first); }
+    _raisedMultiplier() { return Math.min(this.multiplier * this.rules.saydeh_multiplier, this.rules.max_multiplier); }
+    get done() { return this.handIndex >= this.nHands; }
+    get current() { return this.done ? null : this.hand.current; }
+    legalActions() { return this.done ? [] : this.hand.legalActions(); }
+    step(a) {
+      if (this.done) throw new Error('game is over');
+      this.hand.step(a); this.actions.push(a);
+      if (this.hand.phase === REDEAL) { this.redeals++; this.multiplier = this._raisedMultiplier(); this.lastRedeal = this.hand; this.dealer = (this.dealer + 1) % 4; this.hand = this._newHand(); return 'redeal'; }
+      if (this.hand.phase !== DONE) return null;
+      const [raw, info] = this.hand.scores();
+      const applied = raw.map(x => x * this.multiplier);
+      this.handLog.push({ hand: this.handIndex, estimates: this.hand.estimates.slice(), tricks: this.hand.tricksWon.slice(), declarer: this.hand.declarer, trump: this.hand.trump, multiplier: this.multiplier, scores: applied, speed: this.hand.speed, ...info });
+      this.totals = this.totals.map((t, i) => t + applied[i]);
+      this.multiplier = info.saydeh ? this._raisedMultiplier() : 1; this.first = this.hand.declarer;
+      this.finished = this.hand; this.handIndex++; this.dealer = (this.dealer + 1) % 4;
+      if (!this.done) this.hand = this._newHand();
+      return applied;
+    }
+    winner() { let b = 0; for (let s = 1; s < 4; s++) if (this.totals[s] > this.totals[b]) b = s; return b; }
+  }
+
+  // HeuristicBot from bots.py
+  function expectedTricks(cards, trump) {
+    let total = 0;
+    for (let s = 0; s < 4; s++) {
+      const ranks = cards.filter(c => suitOf(c) === s).map(rankOf).sort((a, b) => b - a), n = ranks.length;
+      if (trump !== NO_TRUMP && s === trump) { total += ranks.filter(r => r >= 10).length; total += Math.max(0, n - 3) * 0.8; continue; }
+      if (ranks.includes(12)) total += 1.0;
+      if (ranks.includes(11) && n >= 2) total += 0.7;
+      if (ranks.includes(10) && n >= 3) total += 0.4;
+      if (trump === NO_TRUMP && n >= 5) total += (n - 4) * 0.5;
+      if (trump !== NO_TRUMP && n <= 1 && cards.filter(c => suitOf(c) === trump).length >= 3) total += n === 0 ? 0.5 : 0.3;
+    }
+    return total;
+  }
+  const pyRound = x => { const f = Math.floor(x), d = x - f; if (d === 0.5) return f % 2 === 0 ? f : f + 1; return Math.round(x); };
+  const heuristicBot = {
+    act(h, seat) {
+      const legal = h.legalActions(), cards = h.hands[seat];
+      if (h.phase === DASHING) {
+        const weak = Math.max(...[0, 1, 2, 3, 4].map(s => expectedTricks(cards, s))) < 0.8;
+        return weak && legal.includes(DASH) ? DASH : PASS;
+      }
+      if (h.phase === BIDDING) {
+        const est = [0, 1, 2, 3, 4].map(s => expectedTricks(cards, s));
+        for (const s of [0, 1, 2, 3, 4].sort((a, b) => est[b] - est[a])) {
+          const n = Math.min(pyRound(est[s]), MAX_BID);
+          if (n >= MIN_BID && legal.includes(bidAction(n, s))) return bidAction(n, s);
+        }
+        return PASS;
+      }
+      if (h.phase === CALLING) {
+        const supers = legal.filter(a => { const [k, p] = decode(a); return k === 'bid' && p[0] === pyRound(expectedTricks(cards, p[1])); });
+        if (supers.length) return Math.max(...supers);
+        const want = pyRound(expectedTricks(cards, h.trump));
+        const ks = legal.map(decode).filter(([k]) => k === 'call').map(([, p]) => p);
+        let best = ks[0]; for (const k of ks) { const d = Math.abs(k - want), bd = Math.abs(best - want); if (d < bd || (d === bd && k < best)) best = k; }
+        return callAction(best);
+      }
+      const options = legal.map(a => decode(a)[1]);
+      const need = h.estimates[seat] - h.tricksWon[seat], trump = h.trump;
+      const strength = c => [(trump !== NO_TRUMP && suitOf(c) === trump) ? 1 : 0, rankOf(c)];
+      const cmp = (a, b) => { const x = strength(a), y = strength(b); return x[0] - y[0] || x[1] - y[1]; };
+      const maxBy = arr => arr.reduce((m, c) => cmp(c, m) > 0 ? c : m), minBy = arr => arr.reduce((m, c) => cmp(c, m) < 0 ? c : m);
+      if (!h.trick.length) return playAction(need > 0 ? maxBy(options) : minBy(options));
+      const winsNow = c => trickWinner(h.trick.concat([[seat, c]]), trump) === seat;
+      const winners = options.filter(winsNow), losers = options.filter(c => !winsNow(c));
+      if (need > 0 && winners.length) return playAction(minBy(winners));
+      if (need <= 0 && losers.length) return playAction(maxBy(losers));
+      return playAction(minBy(options));
+    },
+  };
+  return { CLUBS, DIAMONDS, HEARTS, SPADES, NO_TRUMP, SUIT_SYMBOLS, SUIT_NAMES, RANKS, suitOf, rankOf, cardStr,
+    PASS, DASH, MIN_BID, MAX_BID, N_ACTIONS, bidAction, callAction, playAction, decode, actionStr,
+    RULES, DASHING, BIDDING, CALLING, PLAYING, DONE, REDEAL, Hand, Game, trickWinner, scoreHand, seatTag, expectedTricks, heuristicBot, rng, deal };
+})();
+if (typeof module !== 'undefined') module.exports = EST;
+
+</script>
+<script>
+{
+const E = EST, ME = 0;
+const NAMES = ['You', 'Karim', 'Mariam', 'Youssef'];
+const COLORS = ['#e8a23a', '#3e7bd6', '#c2457a', '#7a5bd0'];
+const SPEEDS = { slow: [1200, 1600], normal: [650, 1100], fast: [220, 550] };
+const KEY = 'est-table-v2', RULESET = 2; // saved games from older rules can't be replayed
+let G, seed, deals, timer = 0, hold = null, sheetOpen = false, speed = 'normal', toastT = 0;
+let pick = { n: null, s: null };
+const $ = id => document.getElementById(id);
+const sym = s => s === E.NO_TRUMP ? 'NT' : E.SUIT_SYMBOLS[s];
+const suitHtml = s => s === E.NO_TRUMP ? 'NT' : `<span class="${s === 1 || s === 2 ? 'red' : ''}">${E.SUIT_SYMBOLS[s]}</span>`;
+const bidStr = b => b ? `${b[0]} ${sym(b[1])}` : '';
+const bidState = (h, s) => h.dashed[s] ? 'Dash' : h.passed[s] ? 'Pass' : bidStr(h.bids[s]);
+const callStr = (h, s) => h.speed && h.bids[s] ? `${bidStr(h.bids[s])}` : `${h.estimates[s]}`;
+const cardHtml = (c, cls = '') => { const s = E.suitOf(c), r = E.RANKS[E.rankOf(c)]; return `<div class="card ${s === 1 || s === 2 ? 'r' : ''} ${cls}" data-c="${c}"><div class="ix">${r}<b>${E.SUIT_SYMBOLS[s]}</b></div><div class="pip">${E.SUIT_SYMBOLS[s]}</div></div>`; };
+// hand order on screen: spades, hearts, clubs, diamonds so colours alternate
+const ORDER = [2, 3, 1, 0];
+const sortHand = cs => cs.slice().sort((a, b) => ORDER[E.suitOf(b)] - ORDER[E.suitOf(a)] || E.rankOf(b) - E.rankOf(a));
+
+function newGame(s, actions = []) {
+  seed = s; deals = [];
+  G = new E.Game(seed, E.RULES, null, 0, g => { const d = E.deal(g.rng); deals.push(d); return d; });
+  for (const a of actions) G.step(a);
+}
+const snapshot = () => ({ ruleset: RULESET, seed, actions: G.actions, sheet: sheetOpen, speed });
+function save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} }
+window.claude?.hot?.snapshot?.(snapshot);
+
+function toast(msg, ms = 2600) { $('toast').textContent = msg; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', ms); }
+
+// ---------- rendering ----------
+function render() {
+  const h = G.hand, fin = G.done;
+  const shown = hold ? hold.hand : h;
+  // top bar
+  const idx = Math.min(G.handIndex + 1, G.nHands);
+  $('round').innerHTML = `<span class="wide">Hand </span>${hold ? hold.index + 1 : idx}/${G.nHands}` + (G.multiplier > 1 && !hold ? ` <span class="mult">×${G.multiplier}</span>` : '');
+  if (shown.trump !== null) {
+    const who = shown.declarer !== null ? NAMES[shown.declarer] : '';
+    $('info').innerHTML = `<span class="trump">${suitHtml(shown.trump)}</span><span>${shown.speed ? 'Speed hand' : who ? (shown.declarer === ME ? 'You lead' : who) : ''}</span>`;
+  } else $('info').innerHTML = `<span>${shown.phase === E.DASHING ? 'Dash Calls' : 'Bidding'}</span>`;
+  const li = shown.tricks.length - (hold ? 2 : 1), lt = li >= 0 ? shown.tricks[li] : null;
+  $('last').innerHTML = `<span class="lbl">Last trick</span>` + (lt ? lt[1].map(([s, c]) => cardHtml(c, s === lt[2] ? 'win' : '')).join('') : '<small>none yet</small>');
+  // seats
+  $('seats').innerHTML = [0, 1, 2, 3].map(s => {
+    const est = shown.estimates[s], won = shown.tricksWon[s];
+    let count = '', cls = '';
+    if (shown.phase === E.BIDDING || shown.phase === E.DASHING) count = '–';
+    else { count = `${won}/${est ?? '–'}`; if (est !== null) cls = won === est ? 'ok' : won > est ? 'over' : ''; }
+    let bubble = '';
+    if (!hold && h.phase === E.DASHING && h.order.indexOf(s) < h.dashPos) bubble = h.dashed[s] ? 'Dash' : 'No Dash';
+    if (!hold && h.phase === E.BIDDING) bubble = bidState(h, s);
+    if (!hold && h.phase === E.CALLING && h.estimates[s] !== null && s !== h.declarer && !h.dashed[s]) bubble = `Call ${callStr(h, s)}`;
+    const turn = !hold && !fin && G.current === s && !sheetOpen;
+    const left = shown.hands[s].length, tag = E.seatTag(shown, s);
+    return `<div class="seat ${turn ? 'turn' : ''}" data-s="${s}">
+      <div class="av" style="background:${COLORS[s]}">${s === ME ? 'You' : NAMES[s][0]}<div class="bubble">${bubble}</div></div>
+      ${s === ME ? '' : `<div class="name">${NAMES[s]}</div>`}
+      <div class="count ${cls}">${count}</div>
+      <div class="tag ${tag.split(' ')[0]}">${tag}</div>
+      ${s === ME ? '' : `<div class="backs">${left} cards</div>`}
+    </div>`;
+  }).join('');
+  // trick in the middle, each card pushed toward its player
+  const tr = hold && hold.trick ? hold.trick : h.trick;
+  const off = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+  $('trick').innerHTML = tr.map(([s, c]) => cardHtml(c, hold && hold.winner === s ? 'win' : '')).join('');
+  [...$('trick').children].forEach((el, i) => { const s = tr[i][0], [x, y] = off[s]; el.style.setProperty('--x', x); el.style.setProperty('--y', y); el.style.setProperty('--r', `${(s - 1.5) * 4}deg`); el.style.zIndex = i; });
+  // my hand
+  const mine = sortHand(shown.hands[ME]);
+  const myTurn = !hold && !fin && !sheetOpen && G.current === ME && h.phase === E.PLAYING;
+  const legal = myTurn ? new Set(h.legalActions().map(a => a - E.playAction(0))) : new Set();
+  $('hand').innerHTML = mine.map(c => cardHtml(c, myTurn ? (legal.has(c) ? 'legal' : 'dim') : '')).join('');
+  const hw = $('hand').clientWidth - 24, cw = $('hand').firstElementChild?.offsetWidth || 60, n = mine.length;
+  const step = n > 1 ? Math.min(cw * 1.02, (hw - cw) / (n - 1)) : cw;
+  [...$('hand').children].forEach((el, i) => el.style.marginLeft = i ? `${step - cw}px` : '0');
+  renderPanel();
+}
+
+function renderPanel() {
+  const h = G.hand, p = $('panel');
+  if (hold || sheetOpen || G.done || G.current !== ME || h.phase === E.PLAYING) { p.innerHTML = ''; return; }
+  const legal = new Set(h.legalActions());
+  if (h.phase === E.DASHING) {
+    const can = legal.has(E.DASH);
+    p.innerHTML = `<h2>Make a Dash Call?</h2>
+      <p>${can ? 'A Dash Call says you will win no tricks. It is worth 25 points either way, or 33 when the calls total under 13, and you sit out the bidding.' : 'Two players have already called Dash, which is the most allowed.'}</p>
+      <div class="row"><button data-a="${E.DASH}" ${can ? '' : 'disabled'}>Dash Call</button><button class="go" data-a="${E.PASS}">No, go to bidding</button></div>`;
+  } else if (h.phase === E.BIDDING) {
+    const best = h.highBidder(), suits = [0, 1, 2, 3, 4], nums = Array.from({ length: 10 }, (_, i) => i + 4);
+    const can = (n, s) => legal.has(E.bidAction(n, s));
+    if (pick.n !== null && !suits.some(s => can(pick.n, s))) pick.n = null;
+    if (pick.n !== null && pick.s !== null && !can(pick.n, pick.s)) pick.s = null;
+    const ok = pick.n !== null && pick.s !== null;
+    const others = h.order.filter(s => bidState(h, s)).map(s => `<span>${NAMES[s]}: ${bidState(h, s)}</span>`);
+    p.innerHTML = `<h2>${h.bids[ME] ? 'Raise or pass?' : 'Your bid'}</h2>
+      <p>${best === null ? 'Nobody has bid a number yet.' : `Highest so far: ${NAMES[best]} with ${bidStr(h.bids[best])}. Bid a higher number, or the same number in a higher suit (♣ ♦ ♥ ♠ NT).`} Passing takes you out of the bidding.</p>
+      ${others.length ? `<div class="bids">${others.join('')}</div>` : ''}
+      <div class="row">${nums.map(n => `<button data-n="${n}" class="${pick.n === n ? 'on' : ''}" ${suits.some(s => can(n, s)) ? '' : 'disabled'}>${n}</button>`).join('')}</div>
+      <div class="row">${suits.map(s => `<button data-su="${s}" class="suit ${pick.s === s ? 'on' : ''}" aria-label="${E.SUIT_NAMES[s]}" ${pick.n === null || can(pick.n, s) ? '' : 'disabled'}>${suitHtml(s)}</button>`).join('')}</div>
+      <div class="row"><button data-a="${E.PASS}">Pass</button>
+        <button class="go" ${ok ? `data-a="${E.bidAction(pick.n, pick.s)}"` : 'disabled'}>${ok ? `Bid ${pick.n} ${sym(pick.s)}` : 'Pick a number and suit'}</button></div>`;
+  } else {
+    const cap = h.callCap(), total = h.totalCalled();
+    const ks = Array.from({ length: cap + 1 }, (_, i) => i);
+    const last = h.current === h.lastCaller;
+    const supers = h.legalActions().map(E.decode).filter(([k]) => k === 'bid').map(([, b]) => b);
+    const newTrump = pick.s !== null && supers.some(b => b[1] === pick.s) ? pick.s : null;
+    const lead = h.speed ? `Speed hand, trump is ${sym(h.trump)}. The first to call the most leads.` : `${NAMES[h.declarer]} won the bid with ${bidStr(h.bids[h.declarer])}. Calling ${cap} makes you With.`;
+    const calls = h.callOrder.filter(s => h.estimates[s] !== null).map(s => `<span>${NAMES[s]}: ${callStr(h, s)}</span>`);
+    if (!h.speed) calls.unshift(`<span>${NAMES[h.declarer]}: ${cap}</span>`, ...h.order.filter(s => h.dashed[s]).map(s => `<span>${NAMES[s]}: Dash</span>`));
+    const notes = [];
+    if (last) notes.push(`You call last, so the total can't come to 13${ks.includes(13 - total) ? `: ${13 - total} is not allowed` : ''}. You carry the Risk.`);
+    if (h.zeros() >= h.rules.max_zeros) notes.push('Two players are already on zero, so 0 is not allowed.');
+    p.innerHTML = `<h2>How many tricks will you win?</h2>
+      <p>${lead}</p>
+      <div class="bids">${calls.join('')}<span>Total so far: ${total}</span></div>
+      ${notes.map(n => `<p>${n}</p>`).join('')}
+      <div class="row">${ks.map(k => { const a = newTrump !== null && k >= E.MIN_BID ? E.bidAction(k, newTrump) : E.callAction(k); const ok = legal.has(a) && (newTrump === null || k >= E.MIN_BID); return `<button data-a="${a}" ${ok ? '' : 'disabled'}>${k}${!h.speed && k === cap ? ' · With' : ''}</button>`; }).join('')}</div>
+      ${supers.length ? `<p>Super Call: with ${Math.min(...supers.map(b => b[0]))} or more you can also change the trump. Pick a suit, then your number.</p>
+      <div class="row">${[0, 1, 2, 3, 4].filter(s => s !== h.trump).map(s => `<button data-su="${s}" class="suit ${newTrump === s ? 'on' : ''}" aria-label="Change trump to ${E.SUIT_NAMES[s]}">${suitHtml(s)}</button>`).join('')}</div>` : ''}`;
+  }
+}
+
+// ---------- flow ----------
+function act(a) {
+  clearTimeout(timer);
+  const h = G.hand, idx = G.handIndex, nTricks = h.tricks.length;
+  const r = G.step(a);
+  pick = { n: null, s: null };
+  if (r === 'redeal') toast(`Everybody passed. New cards, and the next hand counts ×${G.multiplier}.`);
+  const [, holdMs] = SPEEDS[speed];
+  if (Array.isArray(r)) {
+    const fh = G.finished, t = fh.tricks[12];
+    hold = { hand: fh, index: idx, trick: t[1], winner: t[2], then: 'sheet' };
+  } else if (h.tricks.length > nTricks) {
+    const t = h.tricks[h.tricks.length - 1];
+    hold = { hand: h, index: idx, trick: t[1], winner: t[2] };
+  }
+  if (hold) setTimeout(() => { const then = hold.then; hold = null; if (then) showHandSheet(); else { render(); schedule(); } }, holdMs);
+  save(); render(); if (!hold) schedule();
+}
+function schedule() {
+  clearTimeout(timer);
+  if (hold || sheetOpen || G.done) return;
+  if (G.current !== ME) timer = setTimeout(() => act(E.heuristicBot.act(G.hand, G.current)), SPEEDS[speed][0]);
+  // To use a trained model, replace E.heuristicBot.act(hand, seat) with a call that
+  // returns one of the 118 action ids (same ids as the Python engine).
+}
+
+function scoreRows() {
+  return G.handLog.map(l => `<tr><td>${l.hand + 1}</td><td>${suitHtml(l.trump)}${l.multiplier > 1 ? ` ×${l.multiplier}` : ''}${l.saydeh ? ' (Sa\'aydeh)' : ''}</td>${l.scores.map(x => `<td class="n ${x > 0 ? 'plus' : x < 0 ? 'minus' : ''}">${x}</td>`).join('')}</tr>`).join('');
+}
+function openSheet(html) { $('sheetBox').innerHTML = html; $('sheet').hidden = false; }
+function closeSheet() { $('sheet').hidden = true; }
+
+function showHandSheet() {
+  sheetOpen = true; save();
+  const l = G.handLog[G.handLog.length - 1];
+  const rows = [0, 1, 2, 3].map(s => `<tr><td>${NAMES[s]}</td><td>${l.kinds[s] || ''}</td><td class="n">${l.estimates[s]}</td><td class="n">${l.tricks[s]}</td><td>${l.made[s] ? '✓' : '✗'}</td><td class="n ${l.scores[s] > 0 ? 'plus' : l.scores[s] < 0 ? 'minus' : ''}">${l.scores[s] > 0 ? '+' : ''}${l.scores[s]}</td><td class="n">${G.totals[s]}</td></tr>`).join('');
+  const notes = [];
+  if (l.saydeh) notes.push(`Nobody made their call (Sa'aydeh), so this hand scores 0 and the next hand counts ×${G.multiplier}.`);
+  if (l.multiplier > 1) notes.push(`This hand counted ×${l.multiplier}, because nobody scored in the one before.`);
+  notes.push(`Calls added up to ${l.total_called}, so the table went ${l.total_called > 13 ? 'over' : 'under'}.`);
+  const over = G.done;
+  openSheet(`<h2>${over ? `${NAMES[G.winner()] === 'You' ? 'You win the game' : `${NAMES[G.winner()]} wins the game`}` : `Hand ${l.hand + 1} of ${G.nHands}`}</h2>
+    <p>Trump ${suitHtml(l.trump)}${l.speed ? ', speed hand' : `, ${NAMES[l.declarer]} declared`}.</p>
+    <div class="scroll"><table><thead><tr><th>Player</th><th>Type</th><th class="n">Call</th><th class="n">Won</th><th></th><th class="n">Points</th><th class="n">Total</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${notes.map(n => `<p>${n}</p>`).join('')}
+    <div class="row">${over ? `<button class="go" data-do="new">New game</button><button data-do="score">Score sheet</button>` : `<button class="go" data-do="next">Next hand</button>`}</div>`);
+}
+function showScore() {
+  openSheet(`<h2>Score sheet</h2>
+    <div class="scroll"><table><thead><tr><th>Hand</th><th>Trump</th>${NAMES.map(n => `<th class="n">${n}</th>`).join('')}</tr></thead>
+    <tbody>${scoreRows() || `<tr><td colspan="6"><small>No hands finished yet.</small></td></tr>`}</tbody>
+    <tfoot><tr><th>Total</th><th></th>${G.totals.map(t => `<th class="n">${t}</th>`).join('')}</tr></tfoot></table></div>
+    <div class="row"><button data-do="close">Close</button></div>`);
+}
+function showMenu() {
+  openSheet(`<h2>Menu</h2>
+    <div class="menu">
+      <small>Bot speed</small>
+      <div class="seg">${Object.keys(SPEEDS).map(k => `<button data-speed="${k}" class="${k === speed ? 'go' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
+      <button data-do="copy">Copy game log (JSON)</button>
+      <small id="copyMsg">The log has the seed, every deal and every action id, so a Python script can replay the game in the engine.</small>
+      <button data-do="rules">How scoring works</button>
+      <button data-do="new">New game</button>
+      <button data-do="close">Close</button>
+    </div>`);
+}
+function showRules() {
+  openSheet(`<h2>How scoring works</h2>
+    <p>Hands 1 to 13 open with Dash Calls: before any bidding, you can say you'll win no tricks. The others then bid from 4 to 13 tricks with a trump suit, raising until everyone else has passed. The highest bidder becomes Declarer and sets trump.</p>
+    <p>Everyone else then calls how many tricks they'll win, up to the Declarer's number. Calling the same number makes you With. At most two players can be on zero, and the last caller can't make the total 13.</p>
+    <p>Hands 14 to 18 are speed hands with fixed trumps (NT, ♠, ♥, ♦, ♣). Everyone calls 0 to 13, and the first to call the most leads. A call of 8 or more can also change the trump, which is a Super Call.</p>
+    <p>Making your call scores your call plus 10. Missing loses the difference. Declarer and With win or lose 10 more. The last caller wins or loses 10 more for Risk (total 2 or 3 off 13), 20 for Double Risk (4 or 5 off) and 30 for Triple Risk (6 or more off). A Dash Call is worth a flat 25, or 33 when the calls total under 13.</p>
+    <p>A lone winner gets +10 and a lone loser −10. If nobody makes their call (Sa'aydeh) or everybody passes, the next hand counts double, up to ×4.</p>
+    <div class="row"><button data-do="close">Close</button></div>`);
+}
+function copyLog() {
+  const log = { seed, human_seat: ME, players: NAMES, rules: E.RULES, deals, actions: G.actions, hand_log: G.handLog, totals: G.totals, finished: G.done };
+  const txt = JSON.stringify(log);
+  const done = ok => { const m = $('copyMsg'); if (m) m.textContent = ok ? `Copied ${G.actions.length} actions from ${G.handLog.length} finished hands.` : 'Copy was blocked by the browser.'; };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(() => done(true), () => done(fallback(txt)));
+  else done(fallback(txt));
+}
+function fallback(txt) { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); return ok; }
+
+// ---------- input ----------
+$('panel').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.n) { pick.n = +b.dataset.n; renderPanel(); return; }
+  if (b.dataset.su) { const s = +b.dataset.su; pick.s = G.hand.speed && pick.s === s ? null : s; renderPanel(); return; }
+  if (b.dataset.a !== undefined && G.current === ME) act(+b.dataset.a);
+});
+$('hand').addEventListener('click', e => {
+  const c = e.target.closest('.card.legal'); if (!c || G.current !== ME || hold) return;
+  act(E.playAction(+c.dataset.c));
+});
+$('bMenu').onclick = showMenu;
+$('bScore').onclick = showScore;
+$('sheetBox').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.speed) { speed = b.dataset.speed; save(); showMenu(); return; }
+  const d = b.dataset.do;
+  if (d === 'close') { closeSheet(); if (sheetOpen) showHandSheet(); }
+  if (d === 'next') { sheetOpen = false; closeSheet(); save(); render(); schedule(); }
+  if (d === 'score') showScore();
+  if (d === 'rules') showRules();
+  if (d === 'copy') copyLog();
+  if (d === 'new') { clearTimeout(timer); hold = null; sheetOpen = false; closeSheet(); newGame((Math.random() * 2 ** 31) >>> 0); save(); render(); schedule(); }
+});
+addEventListener('resize', () => render());
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden && !sheetOpen) closeSheet(); });
+
+function start(d) {
+  let st = d && d.seed ? d : null;
+  if (!st) try { st = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (st && st.ruleset !== RULESET) st = null;
+  try { if (st && st.seed) { speed = SPEEDS[st.speed] ? st.speed : 'normal'; newGame(st.seed, st.actions || []); } else newGame((Math.random() * 2 ** 31) >>> 0); }
+  catch (e) { st = null; newGame((Math.random() * 2 ** 31) >>> 0); }
+  render();
+  if (st && st.sheet && G.handLog.length) showHandSheet(); else schedule();
+}
+window.EST_UI = { get game() { return G; }, act, get hold() { return hold; }, get sheetOpen() { return sheetOpen; }, setSpeed: s => speed = s };
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
