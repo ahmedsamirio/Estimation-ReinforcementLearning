@@ -37,7 +37,7 @@ These add up:
 
 | Part | Made | Missed |
 |---|---|---|
-| Everyone except Dash Calls | your call + 10 | minus the tricks you were off by |
+| Everyone except Dash Calls | your call + 10 | −10, minus the tricks you were off by |
 | Declarer, or With | +10 | −10 |
 | Risk: last caller, total 2–3 from 13 | +10 | −10 |
 | Double Risk: total 4–5 from 13 | +20 | −20 |
@@ -49,9 +49,9 @@ A Dash Call scores a flat ±25 when the calls total over 13 and ±33 when they t
 **Sa'aydeh:** if nobody makes their call, nobody scores and the next hand is doubled. A second one in a row makes it ×4, which is the most it can be.
 
 ## Where each rule comes from
-- [Jawaker](https://blog.jawaker.com/en/estimation-rules-en/): the scores for a made or missed call, declarer, With, Risk and Dash Call; Sa'aydeh at ×2 and ×4; who acts first; the zero limit; Super Call at 8 or more.
-- [Pocket Estimation](https://blog.pocketestimation.com/en-how-to-play-estimation/): raising in the auction, Dash Calls before it, doubling after everybody passes.
+- [Jawaker](https://blog.jawaker.com/en/estimation-rules-en/): the scores for a made call, declarer, With, Risk and Dash Call; Sa'aydeh at ×2 and ×4; who acts first; the zero limit; Super Call at 8 or more.
+- [Pocket Estimation](https://blog.pocketestimation.com/en-how-to-play-estimation/): raising in the auction, Dash Calls before it, doubling after everybody passes, and the 10 points a missed call costs. Its [scoring table](https://static.wixstatic.com/media/6ef366_a8a2e833139a4c7b89f62861068a2f52~mv2.jpg) charges 10 plus the "tricks amount"; Jawaker and Koutchina charge only the tricks off by. Ahmed chose Pocket Estimation's version on 2026-12-28.
 - [Koutchina](https://koutchina.app/en/tools/estimation-calculator): the Risk ranges and Triple Risk, flat Dash Call scores, the ×4 maximum, no Dash Call in speed hands, how Super Calls override each other.
-- Our own reading: a pass is final, a Super Call has to change the trump, and declarer and Risk points add up in speed hands.
+- Our own reading: "tricks amount" in a miss means the tricks you were off by, a Dash Call's 25 or 33 has no further 10 on top, a pass is final, a Super Call has to change the trump, and declarer and Risk points add up in speed hands.
 
 "Avoid" (announcing a void suit) is only a reminder at the table, so the engine doesn't have an action for it. It does track shown voids.

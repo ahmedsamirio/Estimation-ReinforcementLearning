@@ -75,7 +75,7 @@ The table page's JS engine (`web/index.html`) matches the Python engine move for
 - `relative` (default): my hand score minus the average of the other three. Zero-sum, and the same number the arena reports, so it trains for beating the table rather than for big swings everyone shares.
 - `score`: my hand score as the game counts it (Sa'aydeh multiplier included).
 
-Hand scores spread wide: with masked random play a seat's per-hand score has a standard deviation of about 20, and the 1st to 99th percentile runs from about −56 to +84 (measured before the version 3 rules). `reward_scale=1/20` is a sensible start.
+Hand scores spread wide: with random play in full games, Sa'aydeh multiplier included, a seat's per-hand score has a standard deviation of about 42, and the 1st to 99th percentile runs from about −168 to +140. `reward_scale=1/20` is a sensible start.
 
 ## Episodes
 

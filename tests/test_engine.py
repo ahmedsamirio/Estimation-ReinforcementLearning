@@ -224,18 +224,25 @@ def test_declarer_with_and_plain_calls():
     s = score([5, 5, 2, 3], [5, 5, 1, 2])
     assert s[0] == 5 + 20
     assert s[1] == 5 + 20
-    assert s[2] == -1 + 0
-    assert s[3] == -1 - 10
+    assert s[2] == -10 - 1
+    assert s[3] == -10 - 1 - 10
 
 
-def test_missed_with_loses_ten():
+def test_a_miss_costs_ten_plus_the_tricks_off_by():
+    # seat 2 calls 3 and wins 2, then wins 6: over and under count the same way
+    assert score([5, 4, 3, 2], [5, 4, 2, 2])[2] == -10 - 1 - 10    # the only one to miss
+    assert score([5, 4, 3, 2], [5, 1, 6, 1])[2] == -10 - 3
+    assert score([5, 4, 3, 2], [5, 6, 1, 1])[2] == -10 - 2
+
+
+def test_missed_with_loses_ten_more():
     # seat 1 calls the declarer's 5 and wins 4; seat 2 misses too, so no only-loser penalty
-    assert score([5, 5, 2, 2], [5, 4, 3, 1])[1] == -1 - 10
+    assert score([5, 5, 2, 2], [5, 4, 3, 1])[1] == -10 - 1 - 10
 
 
 def test_risk_levels_for_last_caller():
     # total 14 (1 over): no risk, plain call missed
-    assert score([5, 4, 3, 2], [5, 4, 1, 3])[3] == -1
+    assert score([5, 4, 3, 2], [5, 4, 1, 3])[3] == -10 - 1
     # 2 and 3 away: Risk
     assert score([4, 3, 2, 2], [4, 3, 4, 2])[3] == 2 + 10 + 10
     assert score([4, 3, 2, 1], [4, 3, 5, 1])[3] == 1 + 10 + 10
@@ -243,10 +250,10 @@ def test_risk_levels_for_last_caller():
     assert score([4, 2, 2, 1], [4, 2, 6, 1])[3] == 1 + 10 + 20
     assert score([4, 2, 1, 1], [4, 2, 6, 1])[3] == 1 + 10 + 20
     # total 17, calling the declarer's 5: Double Risk and With, missed by 4, and the only one to miss
-    assert score([5, 4, 3, 5], [5, 4, 3, 1])[3] == -4 - 10 - 20 - 10
+    assert score([5, 4, 3, 5], [5, 4, 3, 1])[3] == -10 - 4 - 10 - 20 - 10
     # 6 or more away: Triple Risk, and no further
     assert score([4, 1, 1, 1], [4, 1, 7, 1])[3] == 1 + 10 + 30
-    assert score([8, 5, 4, 5], [8, 1, 4, 0])[3] == -5 - 30      # total 22
+    assert score([8, 5, 4, 5], [8, 1, 4, 0])[3] == -10 - 5 - 30      # total 22
 
 
 def test_last_caller_who_is_also_declarer_in_a_speed_hand_gets_both():
@@ -269,12 +276,12 @@ def test_only_winner_and_only_loser():
     s = score([5, 3, 2, 2], [5, 4, 3, 1])           # only seat 0 made it
     assert s[0] == 5 + 20 + 10
     s = score([5, 3, 2, 2], [5, 3, 2, 3])           # three made, seat 3 missed (total 12, plain)
-    assert s[3] == -1 + 0 - 10
+    assert s[3] == -10 - 1 - 10
 
 
 def test_call_of_eight_is_not_doubled():
     s = score([8, 2, 1, 1], [8, 2, 1, 2])           # total 12, seat 3 plain miss
-    assert s == [8 + 20, 2 + 10, 1 + 10, -1 - 10]   # seat 3 is also the only loser
+    assert s == [8 + 20, 2 + 10, 1 + 10, -10 - 1 - 10]   # seat 3 is also the only loser
 
 
 def test_saydeh_scores_nothing_and_doubles_the_next_hand():

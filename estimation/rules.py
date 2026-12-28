@@ -1,8 +1,8 @@
 """Scoring values and rule switches, kept in one place so variants are easy.
 
-Point values come from Jawaker's rules page. Details it leaves open (Triple
-Risk, the auction, Super Call, limits on zero calls) follow Pocket Estimation
-and Koutchina; RULES.md lists which source settles what.
+Point values come from Pocket Estimation's scoring table and Jawaker's rules
+page. Details they leave open (Triple Risk, Super Call, limits on zero calls)
+follow Koutchina; RULES.md lists which source settles what.
 """
 
 from dataclasses import dataclass
@@ -14,8 +14,10 @@ class Rules:
     n_bidding_hands: int = 13   # hands 1..13 have an auction; the rest are speed hands
     max_zeros: int = 2          # players on zero per hand, Dash Calls and calls of 0 together
 
-    # A made call scores the call plus `made`; a miss loses the difference.
+    # A made call scores the call plus `made`; a miss loses `missed` plus the
+    # tricks it was off by. Dash Calls have their own flat scores below.
     made: int = 10
+    missed: int = 10
     caller: int = 10            # added or lost by the declarer, and by a With
     risk: int = 10              # added or lost per Risk level by the last caller
     risk_distance: int = 2      # each 2 tricks between the total and 13 is one Risk level

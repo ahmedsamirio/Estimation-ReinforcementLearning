@@ -266,7 +266,7 @@ def score_hand(estimates, tricks_won, declarer, dashed, last_caller, rules: Rule
         if dashed[s]:
             scores.append(sign * (rules.dash_over if total > 13 else rules.dash_under))
             continue
-        x = estimates[s] + rules.made if made[s] else -abs(estimates[s] - tricks_won[s])
+        x = estimates[s] + rules.made if made[s] else -rules.missed - abs(estimates[s] - tricks_won[s])
         if estimates[s] == estimates[declarer]:       # the declarer, or With
             x += sign * rules.caller
         if s == last_caller:
