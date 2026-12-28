@@ -146,7 +146,7 @@ const EST = (() => {
 
   const RULES = {
     n_hands: 18, n_bidding_hands: 13, max_zeros: 2,
-    made: 10, missed: 10, caller: 10, risk: 10, risk_distance: 2, max_risk: 3,
+    made: 10, missed: 10, caller: 10, risk: 10, risk_distance: 2,
     dash_over: 25, dash_under: 33, only_winner: 10, only_loser: -10,
     super_call: 8, saydeh_multiplier: 2, max_multiplier: 4, speed_trumps: [4, 3, 2, 1, 0],
   };
@@ -196,9 +196,8 @@ const EST = (() => {
         if (this.current === this.lastCaller) ks = ks.filter(k => this.totalCalled() + k !== 13);
         const legal = ks.map(callAction);
         if (this.speed) {
-          // Super Call: a big call that also changes the trump. It has to beat any earlier one by number.
-          const best = this.highBidder();
-          const low = best === null ? this.rules.super_call : Math.max(this.rules.super_call, this.bids[best][0] + 1);
+          // Super Call: a big call that also changes the trump. The highest caller decides the trump, so it has to beat every earlier call.
+          const low = Math.max(this.rules.super_call, ...this.estimates.filter(e => e !== null).map(e => e + 1));
           for (const k of ks) if (k >= low) for (let s = 0; s < 5; s++) if (s !== this.trump) legal.push(bidAction(k, s));
         }
         return legal;
@@ -263,13 +262,13 @@ const EST = (() => {
     let best = pool[0]; for (const t of pool) if (rankOf(t[1]) > rankOf(best[1])) best = t;
     return best[0];
   }
-  const riskLevel = (total, rules = RULES) => Math.min(rules.max_risk, Math.floor(Math.abs(total - 13) / rules.risk_distance));
-  const RISK_NAMES = ['', 'Risk', 'Double Risk', 'Triple Risk'];
+  const riskLevel = (total, rules = RULES) => Math.floor(Math.abs(total - 13) / rules.risk_distance);
+  const riskName = level => ['', 'Risk', 'Double Risk', 'Triple Risk'][level] ?? `Risk ×${level}`;
   // what a seat is once the calls are in: Dash, Declarer, With, Risk, or a mix
   function kindOf(est, s, declarer, dashed, lastCaller, rules = RULES) {
     if (dashed[s]) return 'Dash';
     const role = s === declarer ? 'Declarer' : est[s] === est[declarer] ? 'With' : '';
-    const risk = s === lastCaller ? RISK_NAMES[riskLevel(est.reduce((a, b) => a + b, 0), rules)] : '';
+    const risk = s === lastCaller ? riskName(riskLevel(est.reduce((a, b) => a + b, 0), rules)) : '';
     return [risk, role].filter(Boolean).join(' · ');
   }
   function scoreHand(est, won, declarer, dashed, lastCaller, rules = RULES) {
@@ -401,7 +400,7 @@ const E = EST, ME = 0;
 const NAMES = ['You', 'Karim', 'Mariam', 'Youssef'];
 const COLORS = ['#e8a23a', '#3e7bd6', '#c2457a', '#7a5bd0'];
 const SPEEDS = { slow: [1200, 1600], normal: [650, 1100], fast: [220, 550] };
-const KEY = 'est-table-v2', RULESET = 4; // saved games from older rules can't be replayed
+const KEY = 'est-table-v2', RULESET = 5; // saved games from older rules can't be replayed
 let G, seed, deals, timer = 0, hold = null, sheetOpen = false, speed = 'normal', toastT = 0;
 let pick = { n: null, s: null };
 const $ = id => document.getElementById(id);
@@ -590,8 +589,8 @@ function showRules() {
   openSheet(`<h2>How scoring works</h2>
     <p>Hands 1 to 13 open with Dash Calls: before any bidding, you can say you'll win no tricks. The others then bid from 4 to 13 tricks with a trump suit, raising until everyone else has passed. The highest bidder becomes Declarer and sets trump.</p>
     <p>Everyone else then calls how many tricks they'll win, up to the Declarer's number. Calling the same number makes you With. At most two players can be on zero, and the last caller can't make the total 13.</p>
-    <p>Hands 14 to 18 are speed hands with fixed trumps (NT, ♠, ♥, ♦, ♣). Everyone calls 0 to 13, and the first to call the most leads. A call of 8 or more can also change the trump, which is a Super Call.</p>
-    <p>Making your call scores your call plus 10. Missing loses 10 plus the tricks you were off by. Declarer and With win or lose 10 more. The last caller wins or loses 10 more for Risk (total 2 or 3 off 13), 20 for Double Risk (4 or 5 off) and 30 for Triple Risk (6 or more off). A Dash Call is worth a flat 25, or 33 when the calls total under 13.</p>
+    <p>Hands 14 to 18 are speed hands with fixed trumps (NT, ♠, ♥, ♦, ♣). Everyone calls 0 to 13, and the first to call the most leads. A call of 8 or more that beats every call so far can also change the trump, which is a Super Call.</p>
+    <p>Making your call scores your call plus 10. Missing loses 10 plus the tricks you were off by. Declarer and With win or lose 10 more. The last caller wins or loses 10 more for Risk (total 2 or 3 off 13), 20 for Double Risk (4 or 5 off), 30 for Triple Risk (6 or 7 off), and 10 more for every further 2. A Dash Call is worth a flat 25, or 33 when the calls total under 13.</p>
     <p>A lone winner gets +10 and a lone loser −10. If nobody makes their call (Sa'aydeh) or everybody passes, nobody scores that hand and the next one counts double, up to ×4.</p>
     <div class="row"><button data-do="close">Close</button></div>`);
 }

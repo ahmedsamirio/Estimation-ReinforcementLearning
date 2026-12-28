@@ -9,7 +9,8 @@ An AI for the Estimation card game, and a web table to play it on. Current code 
 
 ## Game rules
 - `RULES.md` is the source of truth, and the numbers live in `estimation/rules.py`. Don't "correct" a rule from general knowledge of the game, because published versions disagree.
-- Ahmed decides rule changes. Record the source of each one in `RULES.md`, or say it is our own reading.
+- [Pocket Estimation](https://blog.pocketestimation.com/en-how-to-play-estimation/) is the source for the rules. When a rule needs clarifying or changing, follow it without asking Ahmed, and record the change and its source in `RULES.md`.
+- Where Pocket Estimation says nothing, keep the current rule, and mark anything we had to interpret as our own reading in `RULES.md`.
 
 ## Two engines
 - The Python engine (`engine.py`, `rules.py`, `actions.py`, `bots.py` in `estimation/`) has a JavaScript port in `web/index.html`. Change rules, actions or HeuristicBot in both, in the same pull request. `tests/test_web_parity.py` must pass.

@@ -116,10 +116,9 @@ class Hand:
                 ks = [k for k in ks if self.total_called() + k != 13]
             legal = [A.call_action(k) for k in ks]
             if self.speed:
-                # Super Call: a big call that also changes the trump. It has to
-                # beat any earlier Super Call by number.
-                best = self.high_bidder()
-                low = self.rules.super_call if best is None else max(self.rules.super_call, self.bids[best][0] + 1)
+                # Super Call: a big call that also changes the trump. The highest
+                # caller decides the trump, so it has to beat every earlier call.
+                low = max([self.rules.super_call] + [e + 1 for e in self.estimates if e is not None])
                 legal += [A.bid_action(k, s) for k in ks if k >= low for s in range(5) if s != self.trump]
             return legal
         if self.phase == PLAYING:
@@ -249,8 +248,8 @@ def trick_winner(trick, trump):
 
 
 def risk_level(total, rules: Rules = DEFAULT_RULES):
-    """0 for none, 1 Risk, 2 Double Risk, 3 Triple Risk."""
-    return min(rules.max_risk, abs(total - 13) // rules.risk_distance)
+    """0 for none, 1 Risk, 2 Double Risk, 3 Triple Risk, and so on without a limit."""
+    return abs(total - 13) // rules.risk_distance
 
 
 def score_hand(estimates, tricks_won, declarer, dashed, last_caller, rules: Rules = DEFAULT_RULES):
