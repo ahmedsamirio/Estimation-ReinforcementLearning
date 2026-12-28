@@ -81,7 +81,7 @@ Hand scores spread wide: with random play in full games, Sa'aydeh multiplier inc
 
 - `n_hands=1`: one hand per episode, the fastest signal. `start_hand="random"` samples the hand number so speed hands (14 to 18) are trained too; otherwise every episode is hand 1.
 - `n_hands=18`: full games, where totals and the Sa'aydeh multiplier carry across hands.
-- The dealer is random per episode. A hand where everyone passes is re-dealt inside the episode, as in the game.
+- The dealer is random per episode. A hand where everyone passes ends with a reward of 0 for all four seats and counts as one of the episode's hands.
 
 ## Sketch of the training loop (next step)
 

@@ -6,7 +6,7 @@ import pytest
 from estimation import actions as A
 from estimation.bots import HeuristicBot, RandomBot
 from estimation.cards import CLUBS, DIAMONDS, HEARTS, NO_TRUMP, SPADES, deal, make_card, parse_card
-from estimation.engine import BIDDING, CALLING, DASHING, DONE, PLAYING, REDEAL, Game, Hand, IllegalAction, score_hand, trick_winner
+from estimation.engine import BIDDING, CALLING, DASHING, DONE, PASSED, PLAYING, Game, Hand, IllegalAction, score_hand, trick_winner
 from estimation.env import EstimationEnv
 from estimation.observation import OBS_SIZE, encode
 from estimation.rules import DEFAULT_RULES as R
@@ -127,19 +127,40 @@ def test_dash_calls_come_before_bidding_and_at_most_two():
     assert h.phase == BIDDING and h.current == 1    # seat 0 dashed, so it doesn't bid
 
 
-def test_all_pass_means_redeal():
+def test_all_pass_ends_the_hand():
     h = fresh_hand()
     for _ in range(4):
         h.step(A.PASS)
-    assert h.phase == REDEAL and h.done
+    assert h.phase == PASSED and h.done
 
 
-def test_all_pass_doubles_the_next_hand_up_to_four_times_and_is_not_counted():
+def test_all_pass_counts_as_a_hand_scores_nothing_and_doubles_the_next():
     g = Game(seed=1)
-    for expected in (2, 4, 4):
-        for _ in range(8):               # nobody dashes, nobody bids
-            g.step(A.PASS)
-        assert g.multiplier == expected and g.hand_index == 0 and not g.hand_log
+    for n, expected in enumerate((2, 4, 4), start=1):
+        for _ in range(7):               # nobody dashes, nobody bids
+            assert g.step(A.PASS) is None
+        assert g.step(A.PASS) == [0, 0, 0, 0]
+        assert g.multiplier == expected and g.hand_index == n and len(g.hand_log) == n
+        assert g.hand_log[-1]["passed"] and g.totals == [0, 0, 0, 0]
+    assert g.passed_hands == 3 and g.current == g.hand.first == 0    # still the seat after the dealer
+
+
+def test_all_pass_leaves_the_last_declarer_acting_first():
+    g = Game(seed=2)
+    bot = HeuristicBot()
+    while not g.hand_log:
+        g.step(bot.act(g.hand, g.current))
+    declarer = g.hand_log[0]["declarer"]
+    for _ in range(8):
+        g.step(A.PASS)
+    assert g.hand_log[1]["passed"] and g.current == declarer
+
+
+def test_a_game_can_end_on_an_all_pass():
+    g = Game(seed=3, n_hands=1)
+    for _ in range(8):
+        g.step(A.PASS)
+    assert g.done and g.totals == [0, 0, 0, 0]
 
 
 def test_previous_declarer_acts_first():
@@ -296,8 +317,8 @@ def test_game_applies_saydeh_multiplier_and_counts_hands():
         g.step(bot.act(g.hand, g.current))
     assert len(g.hand_log) == 6
     for prev, cur in zip(g.hand_log, g.hand_log[1:]):
-        if g.redeals == 0:
-            assert cur["multiplier"] == (min(prev["multiplier"] * 2, 4) if prev["saydeh"] else 1)
+        raised = prev["saydeh"] or prev["passed"]
+        assert cur["multiplier"] == (min(prev["multiplier"] * 2, 4) if raised else 1)
         assert cur["multiplier"] <= 4
     assert g.totals == [sum(h["scores"][s] for h in g.hand_log) for s in range(4)]
 
