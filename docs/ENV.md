@@ -66,7 +66,7 @@ Version 2 changes from the engine-v2 branch: added `dealer`, `need` and `call_ca
 
 ### Rebuilding it in JavaScript
 
-The table page's JS engine already matches the Python engine move for move. To run an exported policy in the browser, port `encode()` section by section in the order above. `tests/fixtures/obs_golden.json` holds, for three seeded cases played by HeuristicBot (a bidding hand, a speed hand, and two hands from the middle of a game), the non-zero indices and values of every observation and the legal actions at every step, so a JS test can compare value by value. If the layout ever changes, bump `OBS_VERSION` and run `python tests/make_golden.py`.
+The table page's JS engine (`web/index.html`) matches the Python engine move for move, which `tests/test_web_parity.py` checks. To run an exported policy in the browser, port `encode()` section by section in the order above. `tests/fixtures/obs_golden.json` holds, for three seeded cases played by HeuristicBot (a bidding hand, a speed hand, and two hands from the middle of a game), the non-zero indices and values of every observation and the legal actions at every step, so a JS test can compare value by value. If the layout ever changes, bump `OBS_VERSION` and run `python tests/make_golden.py`.
 
 ## Rewards
 
@@ -96,8 +96,10 @@ for _ in range(rollout_len):
     rec.add(obs, mask, seat, pid, action, extras={"logp": logp, "value": value})
     obs, mask, seat, pid, rewards, dones, infos = env.step(action)
     rec.reward(rewards, dones)
-batch = rec.trajectories(pid=0)                         # per (game, seat): GAE, then PPO update
+batch = rec.take_finished()                             # per (game, seat): GAE, then PPO update
 ```
+
+Keep the same recorder for the whole run and call `take_finished()` after each rollout. It returns finished episodes and holds back the ones still in progress until their result is in. With a new recorder per rollout, 22% of decisions at 128 steps (single-hand games) never got their hand's result.
 
 Evaluate a checkpoint with `arena.compare(lambda s: PolicyPlayer(fn), lambda s: HeuristicBot(), games=...)`, which plays fixed deals over every seat rotation.
 

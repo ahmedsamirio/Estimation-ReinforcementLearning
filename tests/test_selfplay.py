@@ -167,6 +167,34 @@ def test_recorder_puts_every_reward_on_the_right_seat():
     assert seen >= 4 * len(finals) - 4 and len(finals) >= n
 
 
+@pytest.mark.parametrize("n_hands", [1, 2])
+def test_take_finished_loses_nothing_between_batches(n_hands):
+    n, batch, batches = 8, 25, 40   # batches much shorter than a hand
+    env = SelfPlayVecEnv(num_envs=n, n_hands=n_hands, reward="score", seed=5)
+    rec = TransitionRecorder(n)
+    rng = np.random.default_rng(0)
+    obs, mask, seat, pid = env.reset()
+    finals, episode, taken = {}, np.zeros(n, dtype=int), {}
+    for _ in range(batches):
+        for _ in range(batch):
+            acts = np.array([rng.choice(np.flatnonzero(m)) for m in mask])
+            rec.add(obs, mask, seat, pid, acts)
+            obs, mask, seat, pid, rewards, dones, infos = env.step(acts)
+            rec.reward(rewards, dones)
+            for i in np.flatnonzero(dones):
+                finals[(i, episode[i])] = infos[i]["totals"]
+                episode[i] += 1
+        for t in rec.take_finished():
+            key = (t[0]["env"], t[0]["episode"], t[0]["seat"])
+            assert key not in taken
+            taken[key] = t
+    assert len(finals) > n and set(taken) == {(i, e, s) for i, e in finals for s in range(4)}
+    for (i, e, s), t in taken.items():
+        assert t[-1]["done"] and not any(r["done"] for r in t[:-1])
+        assert np.isclose(sum(r["reward"] for r in t), finals[(i, e)][s])
+    assert sum(map(len, taken.values())) + len(rec.rows) == n * batch * batches
+
+
 # ---------------------------------------------------------------- reset, seeding, start hands
 def test_vec_env_is_deterministic_with_a_seed():
     def trace():
