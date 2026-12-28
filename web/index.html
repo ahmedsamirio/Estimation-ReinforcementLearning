@@ -150,7 +150,7 @@ const EST = (() => {
     dash_over: 25, dash_under: 33, only_winner: 10, only_loser: -10,
     super_call: 8, saydeh_multiplier: 2, max_multiplier: 4, speed_trumps: [4, 3, 2, 1, 0],
   };
-  const DASHING = 'dashing', BIDDING = 'bidding', CALLING = 'calling', PLAYING = 'playing', DONE = 'done', REDEAL = 'redeal';
+  const DASHING = 'dashing', BIDDING = 'bidding', CALLING = 'calling', PLAYING = 'playing', DONE = 'done', PASSED = 'passed';
   // In this order a later bid always beats an earlier one: number first, then suit.
   const NUMBER_BIDS = [];
   for (let n = MIN_BID; n <= MAX_BID; n++) for (let s = 0; s < 5; s++) NUMBER_BIDS.push(bidAction(n, s));
@@ -174,7 +174,7 @@ const EST = (() => {
         this.phase = CALLING; this.callOrder = this.order; this.lastCaller = this.order[3]; this.callPos = 0;
       } else { this.phase = DASHING; this.dashPos = 0; }
     }
-    get done() { return this.phase === DONE || this.phase === REDEAL; }
+    get done() { return this.phase === DONE || this.phase === PASSED; }
     callCap() { return this.speed ? 13 : this.bids[this.declarer][0]; }
     highBidder() {
       let best = null;
@@ -231,7 +231,7 @@ const EST = (() => {
     _bid(seat, kind, payload) {
       if (kind === 'pass') this.passed[seat] = true; else this.bids[seat] = payload;
       const active = [0, 1, 2, 3].filter(s => !this.passed[s] && !this.dashed[s]);
-      if (!active.length) { this.phase = REDEAL; this.current = null; return; }
+      if (!active.length) { this.phase = PASSED; this.current = null; return; }
       const best = this.highBidder();
       if (active.length > 1 || active[0] !== best) { this.current = [1, 2, 3, 4].map(i => (seat + i) % 4).find(s => active.includes(s)); return; }
       this.declarer = best; [this.estimates[best], this.trump] = this.bids[best];
@@ -307,7 +307,7 @@ const EST = (() => {
     constructor(seed = 1, rules = RULES, nHands = null, dealer = 0, dealFn = null) {
       this.rules = rules; this.seed = seed; this.rng = rng(seed); this.dealFn = dealFn;
       this.nHands = nHands || rules.n_hands; this.dealer = dealer; this.handIndex = 0;
-      this.totals = [0, 0, 0, 0]; this.multiplier = 1; this.first = null; this.handLog = []; this.redeals = 0; this.actions = [];
+      this.totals = [0, 0, 0, 0]; this.multiplier = 1; this.first = null; this.handLog = []; this.passedHands = 0; this.actions = [];
       this.hand = this._newHand();
     }
     _newHand() { return new Hand(this.dealFn ? this.dealFn(this) : deal(this.rng), this.dealer, this.handIndex, this.rules, this.first); }
@@ -318,16 +318,21 @@ const EST = (() => {
     step(a) {
       if (this.done) throw new Error('game is over');
       this.hand.step(a); this.actions.push(a);
-      if (this.hand.phase === REDEAL) { this.redeals++; this.multiplier = this._raisedMultiplier(); this.lastRedeal = this.hand; this.dealer = (this.dealer + 1) % 4; this.hand = this._newHand(); return 'redeal'; }
-      if (this.hand.phase !== DONE) return null;
-      const [raw, info] = this.hand.scores();
+      if (!this.hand.done) return null;
+      // When everybody passes nobody scores, and like a Sa'aydeh it doubles the next hand.
+      const passed = this.hand.phase === PASSED;
+      if (passed) this.passedHands++;
+      const [raw, info] = passed
+        ? [[0, 0, 0, 0], { made: [false, false, false, false], total_called: 0, over: false, saydeh: false, kinds: ['', '', '', ''] }]
+        : this.hand.scores();
       const applied = raw.map(x => x * this.multiplier);
-      this.handLog.push({ hand: this.handIndex, estimates: this.hand.estimates.slice(), tricks: this.hand.tricksWon.slice(), declarer: this.hand.declarer, trump: this.hand.trump, multiplier: this.multiplier, scores: applied, speed: this.hand.speed, ...info });
+      this.handLog.push({ hand: this.handIndex, estimates: this.hand.estimates.slice(), tricks: this.hand.tricksWon.slice(), declarer: this.hand.declarer, trump: this.hand.trump, multiplier: this.multiplier, scores: applied, speed: this.hand.speed, passed, ...info });
       this.totals = this.totals.map((t, i) => t + applied[i]);
-      this.multiplier = info.saydeh ? this._raisedMultiplier() : 1; this.first = this.hand.declarer;
+      this.multiplier = info.saydeh || passed ? this._raisedMultiplier() : 1;
+      if (this.hand.declarer !== null) this.first = this.hand.declarer;
       this.finished = this.hand; this.handIndex++; this.dealer = (this.dealer + 1) % 4;
       if (!this.done) this.hand = this._newHand();
-      return applied;
+      return passed ? 'passed' : applied;
     }
     winner() { let b = 0; for (let s = 1; s < 4; s++) if (this.totals[s] > this.totals[b]) b = s; return b; }
   }
@@ -385,7 +390,7 @@ const EST = (() => {
   };
   return { CLUBS, DIAMONDS, HEARTS, SPADES, NO_TRUMP, SUIT_SYMBOLS, SUIT_NAMES, RANKS, suitOf, rankOf, cardStr,
     PASS, DASH, MIN_BID, MAX_BID, N_ACTIONS, bidAction, callAction, playAction, decode, actionStr,
-    RULES, DASHING, BIDDING, CALLING, PLAYING, DONE, REDEAL, Hand, Game, trickWinner, scoreHand, seatTag, expectedTricks, heuristicBot, rng, deal };
+    RULES, DASHING, BIDDING, CALLING, PLAYING, DONE, PASSED, Hand, Game, trickWinner, scoreHand, seatTag, expectedTricks, heuristicBot, rng, deal };
 })();
 if (typeof module !== 'undefined') module.exports = EST;
 
@@ -396,7 +401,7 @@ const E = EST, ME = 0;
 const NAMES = ['You', 'Karim', 'Mariam', 'Youssef'];
 const COLORS = ['#e8a23a', '#3e7bd6', '#c2457a', '#7a5bd0'];
 const SPEEDS = { slow: [1200, 1600], normal: [650, 1100], fast: [220, 550] };
-const KEY = 'est-table-v2', RULESET = 3; // saved games from older rules can't be replayed
+const KEY = 'est-table-v2', RULESET = 4; // saved games from older rules can't be replayed
 let G, seed, deals, timer = 0, hold = null, sheetOpen = false, speed = 'normal', toastT = 0;
 let pick = { n: null, s: null };
 const $ = id => document.getElementById(id);
@@ -521,7 +526,7 @@ function act(a) {
   const h = G.hand, idx = G.handIndex, nTricks = h.tricks.length;
   const r = G.step(a);
   pick = { n: null, s: null };
-  if (r === 'redeal') toast(`Everybody passed. New cards, and the next hand counts ×${G.multiplier}.`);
+  if (r === 'passed') toast(`Everybody passed, so nobody scores hand ${idx + 1}. The next hand counts ×${G.multiplier}.`);
   const [, holdMs] = SPEEDS[speed];
   if (Array.isArray(r)) {
     const fh = G.finished, t = fh.tricks[12];
@@ -542,7 +547,7 @@ function schedule() {
 }
 
 function scoreRows() {
-  return G.handLog.map(l => `<tr><td>${l.hand + 1}</td><td>${suitHtml(l.trump)}${l.multiplier > 1 ? ` ×${l.multiplier}` : ''}${l.saydeh ? ' (Sa\'aydeh)' : ''}</td>${l.scores.map(x => `<td class="n ${x > 0 ? 'plus' : x < 0 ? 'minus' : ''}">${x}</td>`).join('')}</tr>`).join('');
+  return G.handLog.map(l => `<tr><td>${l.hand + 1}</td><td>${l.passed ? 'All passed' : suitHtml(l.trump)}${l.multiplier > 1 ? ` ×${l.multiplier}` : ''}${l.saydeh ? ' (Sa\'aydeh)' : ''}</td>${l.scores.map(x => `<td class="n ${x > 0 ? 'plus' : x < 0 ? 'minus' : ''}">${x}</td>`).join('')}</tr>`).join('');
 }
 function openSheet(html) { $('sheetBox').innerHTML = html; $('sheet').hidden = false; }
 function closeSheet() { $('sheet').hidden = true; }
@@ -587,7 +592,7 @@ function showRules() {
     <p>Everyone else then calls how many tricks they'll win, up to the Declarer's number. Calling the same number makes you With. At most two players can be on zero, and the last caller can't make the total 13.</p>
     <p>Hands 14 to 18 are speed hands with fixed trumps (NT, ♠, ♥, ♦, ♣). Everyone calls 0 to 13, and the first to call the most leads. A call of 8 or more can also change the trump, which is a Super Call.</p>
     <p>Making your call scores your call plus 10. Missing loses 10 plus the tricks you were off by. Declarer and With win or lose 10 more. The last caller wins or loses 10 more for Risk (total 2 or 3 off 13), 20 for Double Risk (4 or 5 off) and 30 for Triple Risk (6 or more off). A Dash Call is worth a flat 25, or 33 when the calls total under 13.</p>
-    <p>A lone winner gets +10 and a lone loser −10. If nobody makes their call (Sa'aydeh) or everybody passes, the next hand counts double, up to ×4.</p>
+    <p>A lone winner gets +10 and a lone loser −10. If nobody makes their call (Sa'aydeh) or everybody passes, nobody scores that hand and the next one counts double, up to ×4.</p>
     <div class="row"><button data-do="close">Close</button></div>`);
 }
 function copyLog() {

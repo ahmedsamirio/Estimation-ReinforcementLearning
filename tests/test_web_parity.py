@@ -25,7 +25,7 @@ def record_game(seed, seen):
     """One full game with every decision's legal actions and HeuristicBot choice.
 
     A third of the games are pure HeuristicBot. The rest mix in random moves
-    and extra passes, so all-pass re-deals and Super Calls come up too.
+    and extra passes, so hands everybody passes and Super Calls come up too.
     """
     rng = random.Random(seed)
     bot = HeuristicBot()
@@ -46,8 +46,8 @@ def record_game(seed, seen):
         g.step(action)
         if g.hand is not hand:
             deals.append(g.hand.initial_hands)
-    seen["redeals"] += g.redeals
-    log = [[h["estimates"], h["tricks"], h["declarer"], h["trump"], h["multiplier"], h["scores"]] for h in g.hand_log]
+    seen["passed_hands"] += g.passed_hands
+    log = [[h["estimates"], h["tricks"], h["declarer"], h["trump"], h["multiplier"], h["scores"], h["passed"]] for h in g.hand_log]
     seen["max_multiplier"] = max(seen["max_multiplier"], *(h[4] for h in log))
     return {"seed": seed, "dealer": seed % 4, "deals": deals, "steps": steps, "log": log, "totals": g.totals}
 
@@ -58,9 +58,9 @@ def test_web_engine_matches_python_engine():
         if os.environ.get("CI"):
             pytest.fail("Node is needed to check the web engine")
         pytest.skip("needs Node")
-    seen = {"super_calls": 0, "redeals": 0, "max_multiplier": 1}
+    seen = {"super_calls": 0, "passed_hands": 0, "max_multiplier": 1}
     games = [record_game(seed, seen) for seed in range(N_GAMES)]
-    assert seen["super_calls"] and seen["redeals"] and seen["max_multiplier"] == 4, f"rare rules not covered: {seen}"
+    assert seen["super_calls"] and seen["passed_hands"] and seen["max_multiplier"] == 4, f"rare rules not covered: {seen}"
     out = subprocess.run([node, str(HERE / "web_parity.js"), str(PAGE)], input=json.dumps(games),
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr[-2000:]

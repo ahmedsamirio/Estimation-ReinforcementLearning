@@ -12,7 +12,7 @@ from . import actions as A
 from .cards import NO_TRUMP, deal, rank_of, suit_of
 from .rules import DEFAULT_RULES, Rules
 
-DASHING, BIDDING, CALLING, PLAYING, DONE, REDEAL = "dashing", "bidding", "calling", "playing", "done", "redeal"
+DASHING, BIDDING, CALLING, PLAYING, DONE, PASSED = "dashing", "bidding", "calling", "playing", "done", "passed"
 
 # In this order a later bid always beats an earlier one: number first, then suit.
 _NUMBER_BIDS = [A.bid_action(n, s) for n in range(A.MIN_BID, A.MAX_BID + 1) for s in range(5)]
@@ -71,7 +71,7 @@ class Hand:
     # ------------------------------------------------------------------ queries
     @property
     def done(self):
-        return self.phase in (DONE, REDEAL)
+        return self.phase in (DONE, PASSED)
 
     def call_cap(self):
         if self.speed:
@@ -179,7 +179,7 @@ class Hand:
             self.bids[seat] = payload
         active = [s for s in range(4) if not self.passed[s] and not self.dashed[s]]
         if not active:
-            self.phase = REDEAL  # nobody made a number bid
+            self.phase = PASSED  # nobody made a number bid
             self.current = None
             return
         best = self.high_bidder()
@@ -281,10 +281,10 @@ def score_hand(estimates, tricks_won, declarer, dashed, last_caller, rules: Rule
 
 
 class Game:
-    """A full game: 18 scored hands, rotating dealer, Sa'aydeh multipliers.
+    """A full game: 18 hands, rotating dealer, Sa'aydeh multipliers.
 
     The previous hand's declarer acts first; in the first hand it is the seat
-    after the dealer. A hand where everybody passes is re-dealt, does not count
+    after the dealer. A hand where everybody passes scores 0 for all, counts
     toward the 18, and raises the multiplier like a Sa'aydeh.
     """
 
@@ -302,8 +302,8 @@ class Game:
         self.totals = [0, 0, 0, 0]
         self.multiplier = 1
         self.first = None    # previous declarer, who acts first in the next hand
-        self.hand_log = []   # per scored hand: dict with estimates, tricks, scores, multiplier
-        self.redeals = 0
+        self.hand_log = []   # per hand: dict with estimates, tricks, scores, multiplier
+        self.passed_hands = 0
         self.hand = self._new_hand()
 
     def _new_hand(self):
@@ -329,23 +329,24 @@ class Game:
         if self.done:
             raise IllegalAction("game is over")
         self.hand.step(action)
-        if self.hand.phase == REDEAL:
-            self.redeals += 1
-            self.multiplier = self._raised_multiplier()
-            self.dealer = (self.dealer + 1) % 4
-            self.hand = self._new_hand()
+        if not self.hand.done:
             return None
-        if self.hand.phase != DONE:
-            return None
-        raw, info = self.hand.scores()
+        if self.hand.phase == PASSED:
+            # nobody scores, and like a Sa'aydeh it doubles the next hand
+            self.passed_hands += 1
+            raw = [0, 0, 0, 0]
+            info = {"made": [False] * 4, "total_called": 0, "over": False, "saydeh": False}
+        else:
+            raw, info = self.hand.scores()
         applied = [x * self.multiplier for x in raw]
         self.hand_log.append({"hand": self.hand_index, "estimates": list(self.hand.estimates),
                               "tricks": list(self.hand.tricks_won), "declarer": self.hand.declarer,
                               "trump": self.hand.trump, "multiplier": self.multiplier,
-                              "scores": applied, **info})
+                              "scores": applied, "passed": self.hand.phase == PASSED, **info})
         self.totals = [t + x for t, x in zip(self.totals, applied)]
-        self.multiplier = self._raised_multiplier() if info["saydeh"] else 1
-        self.first = self.hand.declarer
+        self.multiplier = self._raised_multiplier() if info["saydeh"] or self.hand.phase == PASSED else 1
+        if self.hand.declarer is not None:
+            self.first = self.hand.declarer
         self.hand_index += 1
         self.dealer = (self.dealer + 1) % 4
         if not self.done:

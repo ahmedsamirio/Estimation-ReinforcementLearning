@@ -24,7 +24,7 @@ for (const g of JSON.parse(fs.readFileSync(0, 'utf8'))) {
     decisions++;
   });
   assert.ok(game.done, `game ${g.seed}: should be over`);
-  const log = game.handLog.map(h => [h.estimates, h.tricks, h.declarer, h.trump, h.multiplier, h.scores]);
+  const log = game.handLog.map(h => [h.estimates, h.tricks, h.declarer, h.trump, h.multiplier, h.scores, h.passed]);
   assert.deepStrictEqual(plain(log), g.log, `game ${g.seed}: hand log`);
   assert.deepStrictEqual(plain(game.totals), g.totals, `game ${g.seed}: totals`);
 }
