@@ -1,7 +1,7 @@
 """Scoring values and rule switches, kept in one place so variants are easy.
 
 Point values come from Pocket Estimation's scoring table and Jawaker's rules
-page. Details they leave open (Triple Risk, Super Call, limits on zero calls)
+page. Details they leave open (such as the limit on zero calls)
 follow Koutchina; RULES.md lists which source settles what.
 """
 
@@ -20,8 +20,7 @@ class Rules:
     missed: int = 10
     caller: int = 10            # added or lost by the declarer, and by a With
     risk: int = 10              # added or lost per Risk level by the last caller
-    risk_distance: int = 2      # each 2 tricks between the total and 13 is one Risk level
-    max_risk: int = 3           # Triple Risk
+    risk_distance: int = 2      # each 2 tricks between the total and 13 is one Risk level, with no limit
     dash_over: int = 25         # Dash Call, flat, when the calls total over 13
     dash_under: int = 33        # Dash Call, flat, when they total under 13
     only_winner: int = 10

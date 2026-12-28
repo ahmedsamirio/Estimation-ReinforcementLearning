@@ -235,6 +235,19 @@ def test_super_call_changes_trump_and_only_a_higher_one_overrides_it():
     assert h.declarer == 2 and h.phase == PLAYING
 
 
+def test_super_call_has_to_beat_plain_calls_too():
+    h = fresh_hand(index=13, dealer=3)   # No Trump
+    h.step(A.call_action(10))
+    legal = h.legal_actions()
+    assert A.bid_action(8, SPADES) not in legal and A.bid_action(10, SPADES) not in legal
+    assert A.bid_action(11, SPADES) in legal and A.call_action(8) in legal
+    h.step(A.call_action(8))
+    assert h.trump == NO_TRUMP
+    h.step(A.bid_action(11, SPADES))
+    h.step(A.call_action(1))
+    assert h.trump == SPADES and h.declarer == 2
+
+
 # ---------------------------------------------------------------- scoring
 def score(estimates, tricks, declarer=0, dashed=(False,) * 4, last=3):
     return score_hand(list(estimates), list(tricks), declarer, list(dashed), last, R)[0]
@@ -272,9 +285,12 @@ def test_risk_levels_for_last_caller():
     assert score([4, 2, 1, 1], [4, 2, 6, 1])[3] == 1 + 10 + 20
     # total 17, calling the declarer's 5: Double Risk and With, missed by 4, and the only one to miss
     assert score([5, 4, 3, 5], [5, 4, 3, 1])[3] == -10 - 4 - 10 - 20 - 10
-    # 6 or more away: Triple Risk, and no further
+    # 6 and 7 away: Triple Risk, then one more level for every further 2 tricks
     assert score([4, 1, 1, 1], [4, 1, 7, 1])[3] == 1 + 10 + 30
-    assert score([8, 5, 4, 5], [8, 1, 4, 0])[3] == -10 - 5 - 30      # total 22
+    assert score([8, 4, 4, 4], [8, 1, 4, 0])[3] == -10 - 4 - 30      # total 20
+    assert score([8, 5, 4, 5], [8, 1, 4, 0])[3] == -10 - 5 - 40      # total 22, 9 away
+    assert score([4, 1, 0, 0], [4, 5, 4, 0])[3] == 0 + 10 + 40       # total 5, 8 away
+    assert score([8, 5, 5, 5], [8, 0, 5, 0])[3] == -10 - 5 - 50      # total 23, 10 away
 
 
 def test_last_caller_who_is_also_declarer_in_a_speed_hand_gets_both():
