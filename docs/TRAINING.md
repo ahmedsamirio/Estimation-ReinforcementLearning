@@ -32,6 +32,18 @@ Short runs on the 4-core cloud machine, in points per hand against three `Heuris
 - **Bidding is now the weaker part.** With the rule-based bot playing its cards, the bidding network scores −3.1 ± 1.2.
 - **Passing everything.** While the networks play badly, bidding loses points and passing costs nothing, so they learned to pass every auction hand and stopped learning from them. `--must-open` keeps auction hands coming in training.
 
+## First hour-long run (2026-12-28): passes the mark
+1.18 million hands in 60 minutes on 4 cores, with the default settings. Checked afterwards on 1,000 deals it was not measured on during training:
+
+| Check against three `HeuristicBot`s | Result |
+|---|---|
+| Single hands, 1,000 deals in every seat | +5.2 ± 0.6 points per hand |
+| Full 18-hand games, 480 games | wins 54% (an equal player would win about 25%), +5.2 points per hand |
+| Calls made | 59% (the bot makes about 53%) |
+
+- The checks during training moved up and down: +2.6, +2.2, +3.6, +2.4 and +4.9 from minute 27 on. A single save can be a point or two better or worse than its neighbours.
+- **Card play is strong, bidding is not.** With the rule-based bot bidding for it, the playing network scores +5.6 ± 1.1. With the rule-based bot playing its cards, the bidding network scores −1.5 ± 1.2. It wins the auction in only 8% of hands, where an equal share is 25%.
+
 ## Running it
 ```bash
 uv sync --group train
