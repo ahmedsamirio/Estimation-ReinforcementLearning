@@ -1,6 +1,6 @@
 """Pit players against each other over fixed deals and report average scores.
 
-    python -m estimation.arena --games 200
+    uv run python -m estimation.arena --games 200
 
 This is the same check a new model will have to pass before it replaces the
 live one: same seeded deals, every seat rotation, average score per hand.

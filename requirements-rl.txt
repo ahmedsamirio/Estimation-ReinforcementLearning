@@ -1,2 +1,0 @@
--r requirements.txt
-pettingzoo>=1.24

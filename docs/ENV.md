@@ -5,9 +5,9 @@ The pieces that turn the v2 engine into something masked PPO self-play can train
 | Module | What it is | Needs |
 |---|---|---|
 | `estimation/selfplay.py` | `SelfPlayVecEnv`: N games stepped together, one decision per game per step, bots and past policies in any seat. `TransitionRecorder`: puts each hand's rewards on the right seat's actions. `PolicyPlayer`: lets a policy sit at an arena table. | numpy |
-| `estimation/pz_env.py` | The same game as a PettingZoo AEC env (`env()` / `raw_env`), for tools that speak PettingZoo. Passes `pettingzoo.test.api_test`. | `pip install pettingzoo` |
+| `estimation/pz_env.py` | The same game as a PettingZoo AEC env (`env()` / `raw_env`), for tools that speak PettingZoo. Passes `pettingzoo.test.api_test`. | pettingzoo (in the dev group, so `uv sync` installs it) |
 | `estimation/observation.py` | Per-seat observation, version 3, 580 floats. | numpy |
-| `estimation/bench.py` | Speed check: `python -m estimation.bench`. | |
+| `estimation/bench.py` | Speed check: `uv run python -m estimation.bench`. | |
 
 ## Why this shape
 
@@ -66,7 +66,7 @@ Version 2 changes from the engine-v2 branch: added `dealer`, `need` and `call_ca
 
 ### Rebuilding it in JavaScript
 
-The table page's JS engine (`web/index.html`) matches the Python engine move for move, which `tests/test_web_parity.py` checks. To run an exported policy in the browser, port `encode()` section by section in the order above. `tests/fixtures/obs_golden.json` holds, for three seeded cases played by HeuristicBot (a bidding hand, a speed hand, and two hands from the middle of a game), the non-zero indices and values of every observation and the legal actions at every step, so a JS test can compare value by value. If the layout ever changes, bump `OBS_VERSION` and run `python tests/make_golden.py`.
+The table page's JS engine (`web/index.html`) matches the Python engine move for move, which `tests/test_web_parity.py` checks. To run an exported policy in the browser, port `encode()` section by section in the order above. `tests/fixtures/obs_golden.json` holds, for three seeded cases played by HeuristicBot (a bidding hand, a speed hand, and two hands from the middle of a game), the non-zero indices and values of every observation and the legal actions at every step, so a JS test can compare value by value. If the layout ever changes, bump `OBS_VERSION` and run `uv run python tests/make_golden.py`.
 
 ## Rewards
 
@@ -75,7 +75,7 @@ The table page's JS engine (`web/index.html`) matches the Python engine move for
 - `relative` (default): my hand score minus the average of the other three. Zero-sum, and the same number the arena reports, so it trains for beating the table rather than for big swings everyone shares.
 - `score`: my hand score as the game counts it (Sa'aydeh multiplier included).
 
-Hand scores spread wide: with masked random play a seat's per-hand score has a standard deviation of about 20, and the 1st to 99th percentile runs from about −56 to +84 (measured before the version 3 rules). `reward_scale=1/20` is a sensible start.
+Hand scores spread wide: with random play in full games, Sa'aydeh multiplier included, a seat's per-hand score has a standard deviation of about 42, and the 1st to 99th percentile runs from about −168 to +140. `reward_scale=1/20` is a sensible start.
 
 ## Episodes
 
@@ -105,7 +105,7 @@ Evaluate a checkpoint with `arena.compare(lambda s: PolicyPlayer(fn), lambda s: 
 
 ## Speed
 
-`python -m estimation.bench` on one core of the cloud machine this was built on (numbers moved by about ±20% between runs):
+`uv run python -m estimation.bench` on one core of the cloud machine this was built on (numbers moved by about ±20% between runs):
 
 | Setup | Throughput |
 |---|---|

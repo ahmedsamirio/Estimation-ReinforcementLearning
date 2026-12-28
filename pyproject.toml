@@ -1,0 +1,20 @@
+[project]
+name = "estimation"
+version = "0.0.0"
+description = "Rules engine, self-play environment and web table for the Estimation card game"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[dependency-groups]
+dev = [
+    "pettingzoo>=1.24",
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false  # run from the repo root; nothing is built or published
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
