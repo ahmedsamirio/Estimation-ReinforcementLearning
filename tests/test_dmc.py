@@ -47,6 +47,26 @@ def test_bidding_network_does_not_see_the_play_or_the_game_score():
     assert not dmc.PLAY_ORDER & set(small_agent(play_order=False).nets["play"].config["sections"])
 
 
+def test_card_facts_say_which_cards_take_the_trick():
+    from estimation.engine import trick_winner
+    net, rng, checked = small_agent().nets["play"], np.random.default_rng(3), 0
+    for seed in range(12):
+        g = Game(seed=seed, n_hands=1, start_hand=seed % 18)
+        while not g.done:
+            h, seat = g.hand, g.current
+            if h.phase == "playing":
+                facts = net.facts(torch.from_numpy(encode(g, seat)[None]))[0].numpy()
+                unseen = [c for s in range(4) if s != seat for c in h.hands[s]]
+                for a in g.legal_actions():
+                    c = a - A.PLAY_OFFSET
+                    assert facts[c, 0] == (trick_winner(h.trick + [(seat, c)], h.trump) == seat)
+                    assert round(facts[c, 1] * 4) == sum(u // 13 == c // 13 and u > c for u in unseen)
+                    assert round(facts[c, 3] * 4) == sum(u // 13 == c // 13 and u < c for u in unseen)
+                    checked += 1
+            g.step(int(rng.choice(g.legal_actions())))
+    assert checked > 1000
+
+
 def test_learning_reduces_the_error_on_the_same_hands():
     trainer = dmc.Trainer(small_agent(), num_envs=32, lr=3e-3)
     data = trainer.collect(60)

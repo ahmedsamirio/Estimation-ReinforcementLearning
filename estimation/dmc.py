@@ -6,9 +6,10 @@ Each network guesses, for every legal move, how the hand will end for the seat
 to act: its hand score minus the average of the other three. The seat makes the
 move with the highest guess, or now and then a random one. When the hand ends,
 every move in it is trained towards the result the hand really had. This is the
-method of DouZero (Zha et al., 2021), with networks that give one value for each
-of the 118 actions instead of taking the action as an input. docs/TRAINING.md
-has the plan.
+method of DouZero (Zha et al., 2021). As there, the playing network takes the
+card as an input, so what it learns about one card carries over to the others.
+The bidding network gives one value for each action. docs/TRAINING.md has the
+plan.
 """
 
 import argparse
@@ -57,6 +58,66 @@ class ValueNet(nn.Module):
         return self.body(obs[:, self.columns])
 
 
+    def values(self, obs, legal):
+        """Value of every action, [N, high - low]. `legal` says which ones matter."""
+        return self(obs)
+
+    def value_of(self, obs, action):
+        """Value of one action per row (numbered from `low`)."""
+        return self(obs).gather(1, action[:, None])[:, 0]
+
+
+class CardNet(nn.Module):
+    """Guesses the result of the hand for playing one card: (what I see, facts about the card) -> value."""
+
+    N_FACTS = 12 + 13
+
+    def __init__(self, sections, hidden=512):
+        super().__init__()
+        self.config = {"sections": list(sections), "hidden": hidden}
+        self.low, self.high = A.PLAY_OFFSET, A.N_ACTIONS
+        columns = [i for name in sections for i in range(*OFFSETS[name])]
+        self.register_buffer("columns", torch.tensor(columns), persistent=False)
+        self.register_buffer("rank", torch.eye(13).repeat(4, 1), persistent=False)
+        self.register_buffer("above", torch.tril(torch.ones(13, 13), -1), persistent=False)
+        self.state_net = nn.Sequential(nn.Linear(len(columns), hidden), nn.ReLU(), nn.Linear(hidden, 128), nn.ReLU())
+        self.card_net = nn.Sequential(nn.Linear(128 + self.N_FACTS, 128), nn.ReLU(), nn.Linear(128, 128), nn.ReLU(),
+                                      nn.Linear(128, 1))
+
+    def facts(self, obs):
+        """What the viewer can work out about each card, [N, 52, N_FACTS]. Nothing hidden is used."""
+        n = len(obs)
+        part = {k: obs[:, slice(*OFFSETS[k])] for k in ("hand", "played_by", "trick", "trump", "led", "voids")}
+        hand = part["hand"].view(n, 4, 13)
+        out = 1 - hand - part["played_by"].view(n, 4, 4, 13).sum(1)          # cards still in other hands
+        higher, lower = out @ self.above, out @ self.above.T
+        trick = part["trick"].view(n, 4, 4, 13).sum(1)
+        trump, led = part["trump"][:, :4, None], part["led"][:, :4, None]
+        power = torch.arange(1, 14, device=obs.device) + 20 * led + 100 * trump
+        best = (trick * power).amax((1, 2), keepdim=True)
+        beats = ((power > best) & (((led + trump) > 0) | (best == 0))).float()   # takes the trick as it stands
+        on_table = trick.sum((1, 2))[:, None, None]
+        shown_out = part["voids"].view(n, 4, 4)[:, 1:].sum(1)[:, :, None]        # others known to be out of the suit
+        columns = [beats, higher / 4, (higher == 0).float(), lower / 4, out.sum(2, keepdim=True) / 4, trump, led,
+                   hand.sum(2, keepdim=True) / 4, shown_out / 3, (on_table == 3).float(), on_table / 3,
+                   (out * trump).sum((1, 2), keepdim=True) / 4]
+        facts = torch.stack([c.expand(n, 4, 13).reshape(n, 52) for c in columns], 2)
+        return torch.cat([facts, self.rank.expand(n, 52, 13)], 2)
+
+    def _pairs(self, obs, row, card):
+        state = self.state_net(obs[:, self.columns])
+        return self.card_net(torch.cat([state[row], self.facts(obs)[row, card]], 1))[:, 0]
+
+    def values(self, obs, legal):
+        row, card = legal.nonzero(as_tuple=True)
+        values = torch.full(legal.shape, -torch.inf, device=obs.device)
+        values[row, card] = self._pairs(obs, row, card)
+        return values
+
+    def value_of(self, obs, action):
+        return self._pairs(obs, torch.arange(len(obs), device=obs.device), action)
+
+
 class DMCAgent:
     """The two networks behind one interface: act(obs, mask) for a batch of seats."""
 
@@ -64,7 +125,7 @@ class DMCAgent:
         play = [n for n in PLAY_SECTIONS if play_order or n not in PLAY_ORDER]
         self.device = device
         self.nets = {"bid": ValueNet(BID_SECTIONS, 0, A.PLAY_OFFSET, hidden, layers).to(device),
-                     "play": ValueNet(play, A.PLAY_OFFSET, A.N_ACTIONS, hidden, layers).to(device)}
+                     "play": CardNet(play, hidden).to(device)}
 
     @torch.no_grad()
     def act(self, obs, mask, eps=None, rng=None):
@@ -76,7 +137,7 @@ class DMCAgent:
                 continue
             net = self.nets[name]
             legal = mask[rows, net.low:net.high]
-            values = net(torch.from_numpy(obs[rows]).to(self.device)).cpu().numpy()
+            values = net.values(torch.from_numpy(obs[rows]).to(self.device), torch.from_numpy(legal).to(self.device)).cpu().numpy()
             values[~legal] = -np.inf
             best = values.argmax(axis=1)
             if eps:
@@ -97,7 +158,7 @@ class DMCAgent:
         agent = cls.__new__(cls)
         agent.device, agent.nets = device, {}
         for name, saved in state["nets"].items():
-            net = ValueNet(**saved["config"]).to(device)
+            net = (CardNet if name == "play" else ValueNet)(**saved["config"]).to(device)
             net.load_state_dict(saved["weights"])
             agent.nets[name] = net
         return agent
@@ -179,10 +240,10 @@ class Trainer:
             order, total = self.rng.permutation(len(act)), 0.0
             for i in range(0, len(order), batch_size):
                 rows = order[i:i + batch_size]
-                values = net(torch.from_numpy(obs[rows]).to(self.agent.device))
+                seen = torch.from_numpy(obs[rows]).to(self.agent.device)
                 chosen = torch.from_numpy(act[rows] - net.low).to(self.agent.device)
                 target = torch.from_numpy(res[rows]).to(self.agent.device)
-                loss = nn.functional.mse_loss(values.gather(1, chosen[:, None])[:, 0], target)
+                loss = nn.functional.mse_loss(net.value_of(seen, chosen), target)
                 opt.zero_grad()
                 loss.backward()
                 opt.step()

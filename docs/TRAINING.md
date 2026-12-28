@@ -15,21 +15,22 @@ Neither network gets the game score, the hand number or the doubling. They can't
 
 ## What comes from where
 - Deep Monte Carlo, and training every move on the final result: [DouZero](https://arxiv.org/abs/2106.06135) (Zha et al., 2021), for the card game DouDizhu.
-- Ours: the split into one bidding and one playing network, the reward against the table's average, the inputs, and giving one value per action instead of feeding the action in. DouZero needs the latter because it has thousands of card combinations; Estimation has 118 actions.
+- Ours: the split into one bidding and one playing network, the reward against the table's average, the inputs, the facts about each card, and `--must-open`. The bidding network gives one value per action instead of taking the action as an input.
 
 ## First trials (2026-12-28)
-Each ran about 8 minutes on the 4-core cloud machine, in points per hand against three `HeuristicBot`s:
+Short runs on the 4-core cloud machine, in points per hand against three `HeuristicBot`s with the 95% margin:
 
-| Run | Hands | Before | After |
+| Playing network | Minutes | Hands | Result |
 |---|---|---|---|
-| First version | 134,000 | −25.5 ± 0.9 | −10.6 ± 0.5 |
-| With `--must-open 0.5` and one input per call value | 57,000 | −23.3 ± 1.2 | −9.5 ± 0.8 |
-| With `--must-open 1` and the same inputs | 46,000 | −23.3 ± 1.2 | −9.2 ± 0.8 |
+| One value per card, first version | 9 | 134,000 | −10.6 ± 0.5 |
+| Same, with one input per call value and `--must-open 0.5` | 8 | 57,000 | −9.5 ± 0.8 |
+| Same, all cores | 14 | 247,000 | −9.4 ± 0.6 |
+| Card as an input, with facts about the card | 7.5 | 152,000 | +0.9 ± 0.9 (between +0.8 and +2.3 from minute 2.5 on) |
 
-The last two shared the machine, so they played fewer hands. All three stopped improving after about 3 minutes, and the last two are not clearly different from the first.
-
-- **Passing everything.** While the networks play badly, bidding loses points and passing costs nothing, so they learned to pass every auction hand and stopped learning from them. `--must-open` keeps auction hands coming in training. On their own, the trained networks still pass out most auction hands.
-- **Calls barely depend on the cards yet.** Most calls are 2 to 4, and about a quarter are made. The likely reason is too few hands, which a longer and faster run would show.
+- **Card play was the problem.** With the first design, the trained playing network did no better than random cards when the rule-based bot did its bidding (−7.6 ± 1.1, random −6.4 ± 1.2). It had to learn each of the 52 cards separately from a result that mostly depends on other things. Adding the facts or treating suits alike did not fix that on its own.
+- **The fix has two parts, tested together:** the card is an input, as in DouZero, and each card comes with facts the player could work out, such as whether it takes the trick as it stands and how many unseen cards beat it. With it, the same test gives +1.7 ± 1.2.
+- **Bidding is now the weaker part.** With the rule-based bot playing its cards, the bidding network scores −3.1 ± 1.2.
+- **Passing everything.** While the networks play badly, bidding loses points and passing costs nothing, so they learned to pass every auction hand and stopped learning from them. `--must-open` keeps auction hands coming in training.
 
 ## Running it
 ```bash
