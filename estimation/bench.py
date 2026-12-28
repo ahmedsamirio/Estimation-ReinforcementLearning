@@ -1,7 +1,7 @@
 """Speed check for the engine and the training environments (one CPU core).
 
-    python -m estimation.bench            # about a minute
-    python -m estimation.bench --quick
+    uv run python -m estimation.bench            # about a minute
+    uv run python -m estimation.bench --quick
 
 Actions come from a masked uniform-random policy computed with numpy, so
 the numbers are the environment's own cost, without any neural network.

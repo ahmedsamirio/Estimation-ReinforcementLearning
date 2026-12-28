@@ -11,12 +11,14 @@ A rules engine and self-play environment for the Estimation card game, on the wa
 - A batched self-play training environment (`SelfPlayVecEnv`) for masked PPO, with bots and past policy versions usable in any seat, and a PettingZoo AEC version. See [docs/ENV.md](./docs/ENV.md).
 - A playable web table against three bots in [`web/`](./web/), with its own JavaScript engine that a test keeps in step with the Python one.
 
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
+
 ```bash
-pip install -r requirements.txt pytest
-python -m pytest -q tests            # rules tests
-python -m estimation.cli             # play a game in the terminal against 3 bots
-python -m estimation.arena           # HeuristicBot against RandomBots
-python -m estimation.bench           # speed of the engine and training envs
+uv sync                           # Python, numpy, PettingZoo and pytest in .venv
+uv run pytest -q                  # all tests; the web engine check needs Node
+uv run python -m estimation.cli    # play a game in the terminal against 3 bots
+uv run python -m estimation.arena  # HeuristicBot against RandomBots
+uv run python -m estimation.bench  # speed of the engine and training envs
 ```
 
 Self-play training env (one decision per game per step, batched over games):

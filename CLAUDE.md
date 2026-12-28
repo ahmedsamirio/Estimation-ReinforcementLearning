@@ -3,8 +3,9 @@
 An AI for the Estimation card game, and a web table to play it on. Current code is in `estimation/` and `web/`. The 2019 files in the root (`env.py`, `functions.py`, `spaces.py`, `tests.py`, `example.py`) are kept as history: don't fix, import or extend them.
 
 ## Commands
-- Setup: `pip install -r requirements-rl.txt pytest`, plus Node for the web engine check
-- Tests: `python -m pytest -q tests` (not the root `tests.py`, which is the 2019 suite)
+- We use uv, not pip. Setup: `uv sync`, plus Node for the web engine check
+- Tests: `uv run pytest -q` (not the root `tests.py`, which is the 2019 suite)
+- Dependencies: `uv add <package>`, or `uv add --dev <package>` for ones only development and tests need. Commit `pyproject.toml` and `uv.lock` together; CI fails if they disagree.
 
 ## Game rules
 - `RULES.md` is the source of truth, and the numbers live in `estimation/rules.py`. Don't "correct" a rule from general knowledge of the game, because published versions disagree.
@@ -17,7 +18,7 @@ An AI for the Estimation card game, and a web table to play it on. Current code 
 
 ## Actions and observations
 - Both engines, saved games and models share the action ids. Don't renumber them.
-- To change the observation layout, bump `OBS_VERSION`, run `python tests/make_golden.py` and update `docs/ENV.md`. If the golden test fails and you didn't mean to change the layout, fix the code, not the fixture.
+- To change the observation layout, bump `OBS_VERSION`, run `uv run python tests/make_golden.py` and update `docs/ENV.md`. If the golden test fails and you didn't mean to change the layout, fix the code, not the fixture.
 - Never put another seat's unplayed cards in an observation.
 
 ## Git

@@ -277,7 +277,7 @@ def test_pettingzoo_api():
         from pettingzoo.test import api_test
         from estimation.pz_env import env
     except ImportError:
-        pytest.skip("pettingzoo not installed (pip install -r requirements-rl.txt)")
+        pytest.skip("pettingzoo not installed (run uv sync)")
     api_test(env(n_hands=1), num_cycles=500, verbose_progress=False)
     e = env(n_hands=1, reward="score")
     e.reset(seed=3)
@@ -297,7 +297,7 @@ def test_pettingzoo_api():
 # ---------------------------------------------------------------- pinned encoding (for the JS port)
 def test_observation_matches_golden_fixture():
     """If this fails you changed the observation layout: bump OBS_VERSION,
-    regenerate with `python tests/make_golden.py`, and update docs/ENV.md and
+    regenerate with `uv run python tests/make_golden.py`, and update docs/ENV.md and
     the JavaScript encoder."""
     data = json.loads(GOLDEN.read_text())
     assert data["obs_version"] == OBS_VERSION and data["obs_size"] == OBS_SIZE
