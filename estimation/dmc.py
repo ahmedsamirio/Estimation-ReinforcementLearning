@@ -14,6 +14,8 @@ has the plan.
 import argparse
 import json
 import math
+import multiprocessing as mp
+import os
 import pathlib
 import time
 
@@ -121,6 +123,7 @@ class Trainer:
         self.recorder = TransitionRecorder(num_envs)
         self.optimizers = {k: torch.optim.Adam(n.parameters(), lr=lr) for k, n in agent.nets.items()}
         self.now = self.env.reset()
+        self.hands = 0      # hands finished so far
         self.stats = {}     # share of hands passed out, and of calls made, in the last collect()
 
     def _keep_auctions_open(self, obs, mask):
@@ -153,6 +156,7 @@ class Trainer:
             *self.now, rewards, dones, infos = self.env.step(actions)
             ended += [i["hand_log"][0] for i in infos if i]
             self.recorder.reward(rewards, dones)
+        self.hands += len(ended)
         played = [h for h in ended if not h["passed"]]
         self.stats = {"passed_out": 1 - len(played) / len(ended),
                       "calls_made": float(np.mean([h["made"] for h in played])) if played else 0.0}
@@ -190,13 +194,66 @@ class Trainer:
         return {**self.agent.state(), "optimizers": {k: o.state_dict() for k, o in self.optimizers.items()}}
 
 
+def _worker(pipe, state, kwargs):
+    torch.set_num_threads(1)
+    trainer = Trainer(DMCAgent.from_state(state), **kwargs)
+    while (job := pipe.recv()) is not None:
+        weights, hands = job
+        for name, net in trainer.agent.nets.items():
+            net.load_state_dict(weights[name])
+        before = trainer.hands
+        data = trainer.collect(hands)
+        pipe.send((data, trainer.stats, trainer.hands - before))
+    pipe.close()
+
+
+class ParallelTrainer(Trainer):
+    """Same training, with the hands played by `workers` other processes."""
+
+    def __init__(self, agent, workers, num_envs=512, seed=0, **kwargs):
+        super().__init__(agent, num_envs=1, seed=seed, **kwargs)
+        kwargs["num_envs"] = max(1, num_envs // workers)
+        state = {**agent.state(), "nets": {k: {"config": n.config, "weights": self._weights(n)}
+                                           for k, n in agent.nets.items()}}
+        ctx = mp.get_context("spawn")
+        self.pipes, self.processes = [], []
+        for i in range(workers):
+            mine, theirs = ctx.Pipe()
+            p = ctx.Process(target=_worker, args=(theirs, state, {**kwargs, "seed": seed + 1_000_003 * (i + 1)}), daemon=True)
+            p.start()
+            theirs.close()
+            self.pipes.append(mine)
+            self.processes.append(p)
+
+    @staticmethod
+    def _weights(net):
+        return {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+
+    def collect(self, hands):
+        weights = {k: self._weights(n) for k, n in self.agent.nets.items()}
+        for pipe in self.pipes:
+            pipe.send((weights, math.ceil(hands / len(self.pipes))))
+        parts = [pipe.recv() for pipe in self.pipes]
+        played = [n for _, _, n in parts]
+        self.hands += sum(played)
+        self.stats = {k: float(np.average([s[k] for _, s, _ in parts], weights=played)) for k in parts[0][1]}
+        return {k: tuple(np.concatenate(c) for c in zip(*(d[k] for d, _, _ in parts))) for k in parts[0][0]}
+
+    def close(self):
+        for pipe in self.pipes:
+            pipe.send(None)
+        for p in self.processes:
+            p.join()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--name", required=True, help="results go to runs/<name>/")
     ap.add_argument("--minutes", type=float, default=10)
     ap.add_argument("--resume", action="store_true", help="continue from runs/<name>/latest.pt")
     ap.add_argument("--no-play-order", action="store_true", help="hide the order of play, to measure what it adds")
-    ap.add_argument("--hands", type=int, default=1000, help="hands played between training passes")
+    ap.add_argument("--workers", type=int, default=os.cpu_count(), help="processes that play hands")
+    ap.add_argument("--hands", type=int, default=2000, help="hands played between training passes")
     ap.add_argument("--envs", type=int, default=512)
     ap.add_argument("--hidden", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -224,8 +281,8 @@ def main():
     if saved:
         hands = saved["hands"]
     # a resumed run gets new deals, not the ones it started with
-    trainer = Trainer(agent, args.envs, args.lr, args.eps_bid, args.eps_play, args.must_open,
-                      seed=args.seed + hands)
+    trainer = ParallelTrainer(agent, args.workers, args.envs, seed=args.seed + hands, lr=args.lr,
+                              eps_bid=args.eps_bid, eps_play=args.eps_play, must_open=args.must_open)
     if saved:
         for k, o in trainer.optimizers.items():
             o.load_state_dict(saved["optimizers"][k])
@@ -245,14 +302,15 @@ def main():
     errors = {}
     check(errors)
     while time.time() - start < args.minutes * 60:
-        played = trainer.env.hands_played
+        before = trainer.hands
         errors = {k: round(v, 1) for k, v in trainer.learn(trainer.collect(args.hands)).items()}
-        hands += trainer.env.hands_played - played
+        hands += trainer.hands - before
         if time.time() - last > args.eval_every * 60:
             check(errors)
             last = time.time()
     if time.time() - last > 1:
         check(errors)
+    trainer.close()
 
 
 if __name__ == "__main__":

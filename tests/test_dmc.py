@@ -56,6 +56,21 @@ def test_learning_reduces_the_error_on_the_same_hands():
     assert last["bid"] < first["bid"] and last["play"] < first["play"]
 
 
+def test_workers_play_the_hands_and_follow_the_learner():
+    trainer = dmc.ParallelTrainer(small_agent(), workers=2, num_envs=16)
+    try:
+        for _ in range(2):
+            before = trainer.hands
+            data = trainer.collect(20)
+            assert trainer.hands - before >= 20 and 0 <= trainer.stats["passed_out"] <= 1
+            assert data["bid"][1].max() < A.PLAY_OFFSET <= data["play"][1].min()
+            assert all(len(o) == len(a) == len(r) for o, a, r in data.values())
+            trainer.learn(data)
+    finally:
+        trainer.close()
+    assert all(p.exitcode == 0 for p in trainer.processes)
+
+
 def test_a_saved_agent_plays_the_same(tmp_path):
     agent = small_agent(play_order=False)
     torch.save(agent.state(), tmp_path / "a.pt")
