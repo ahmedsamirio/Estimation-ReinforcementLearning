@@ -1,7 +1,7 @@
 """Play a game in the terminal against three bots.
 
-    python -m estimation.cli            # full 18-hand game against HeuristicBot
-    python -m estimation.cli --hands 3 --bot random --seed 7
+    uv run python -m estimation.cli            # full 18-hand game against HeuristicBot
+    uv run python -m estimation.cli --hands 3 --bot random --seed 7
 """
 
 import argparse

@@ -1,6 +1,6 @@
 """PettingZoo AEC version of the game, for tools that speak PettingZoo.
 
-Needs `pip install pettingzoo` (gymnasium comes with it). The rest of the
+Needs pettingzoo, which `uv sync` installs (gymnasium comes with it). The rest of the
 package does not. Follows the PettingZoo "classic" card-game convention:
 
     from estimation.pz_env import env
