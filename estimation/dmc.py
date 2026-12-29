@@ -356,6 +356,7 @@ def main():
         with open(folder / "log.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
         torch.save({**trainer.state(), "hands": hands}, latest)
+        torch.save({**agent.state(), "hands": hands}, folder / f"hands-{hands:08d}.pt")     # to compare stages later
         print(f"{hands:>9,} hands  {row['minutes']:>6} min  vs 3 HeuristicBots {mean:+.2f} ± {margin:.2f} points per hand"
               f"  errors {errors}  {({k: f'{v:.0%}' for k, v in trainer.stats.items()})}", flush=True)
 
