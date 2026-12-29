@@ -51,4 +51,4 @@ uv run --group train python -m estimation.dmc --name first --minutes 60
 uv run --group train python -m estimation.dmc --name first --minutes 60 --resume
 ```
 
-`runs/<name>/latest.pt` holds the networks and `log.jsonl` one line per check: hands played, points per hand against three `HeuristicBot`s with the 95% margin, and each network's typical error in points, and the share of training hands passed out and of calls made. `runs/` is not in git. A model only loads with the `OBS_VERSION` it was trained on.
+`runs/<name>/latest.pt` holds the networks, `hands-<n>.pt` a copy of them at every check, and `log.jsonl` one line per check: hands played, points per hand against three `HeuristicBot`s with the 95% margin, and each network's typical error in points, and the share of training hands passed out and of calls made. `runs/` is not in git. A model only loads with the `OBS_VERSION` it was trained on.
