@@ -1,12 +1,12 @@
 # Training environment
 
-The pieces that turn the v2 engine into something masked PPO self-play can train on.
+The pieces that turn the v2 engine into something self-play can train on. The training plan and the trainer (`estimation/dmc.py`) are in [TRAINING.md](./TRAINING.md).
 
 | Module | What it is | Needs |
 |---|---|---|
 | `estimation/selfplay.py` | `SelfPlayVecEnv`: N games stepped together, one decision per game per step, bots and past policies in any seat. `TransitionRecorder`: puts each hand's rewards on the right seat's actions. `PolicyPlayer`: lets a policy sit at an arena table. | numpy |
 | `estimation/pz_env.py` | The same game as a PettingZoo AEC env (`env()` / `raw_env`), for tools that speak PettingZoo. Passes `pettingzoo.test.api_test`. | pettingzoo (in the dev group, so `uv sync` installs it) |
-| `estimation/observation.py` | Per-seat observation, version 3, 580 floats. | numpy |
+| `estimation/observation.py` | Per-seat observation, version 4, 976 floats. | numpy |
 | `estimation/bench.py` | Speed check: `uv run python -m estimation.bench`. | |
 
 ## Why this shape
@@ -29,7 +29,7 @@ For a league, `seating` gives each seat a controller: an int is a policy id hand
 
 A card is `suit * 13 + rank`, suits C, D, H, S = 0..3, ranks 2..A = 0..12. The mask is the engine's `legal_actions()`, so it covers follow-suit, the two-players-on-zero limit, the auction's minimum raise, the call cap and the last caller's "can't make 13" rule. Mixing phases in one head is fine because the mask always confines a decision to one phase's range.
 
-## Observation (version 3, 580 floats)
+## Observation (version 4, 976 floats)
 
 Everything is from the acting seat's point of view. Other seats are relative: r = (seat − me) mod 4, so 0 is me, 1 plays after me, 2 is across, 3 plays before me. Nothing hidden is encoded: other seats' cards appear only once played (tests shuffle every unseen card between the other seats and check the vector doesn't change).
 
@@ -59,6 +59,14 @@ Everything is from the acting seat's point of view. Other seats are relative: r 
 | 571–574 | first | 4 | seat that acts first in the hand; replaced dealer in v3 |
 | 575–578 | need | 4 | (call − tricks won) / 13 for seats that have called; new in v2 |
 | 579 | call_cap | 1 | declarer's number / 13, or 1 in speed hands; new in v2 |
+| 580–779 | bids_made | 200 | every bid or Super Call so far, r * 50 + (bid action id − 2); bids only go up, so this also gives their order; new in v4 |
+| 780–783 | passed_at | 4 | when each seat passed: (highest bid's action id − 1) / 50 at that moment, 0 if there was no bid or it hasn't passed; new in v4 |
+| 784–835 | trick_of | 52 | number of the trick each card was played in (1..13) / 13, 0 if not played; new in v4 |
+| 836–887 | leaders | 52 | trick * 4 + r for who led it, current trick included; new in v4 |
+| 888–943 | call_is | 56 | r * 14 + call, for seats that have called; new in v4 |
+| 944–975 | need_is | 32 | r * 8 + (0 over the call, 1..6 still needs 0..5, 7 needs 6 or more); new in v4 |
+
+Version 4 adds the order of the bidding and of play. With `trick_of`, `leaders` and `played_by`, every trick can be rebuilt card by card. `call_is` and `need_is` repeat `estimate` and `need` with one input per value: in a test on 12,000 hands, the playing network explained 43% of the result with two cards left, against 15% without them.
 
 Version 3 follows the Jawaker and Pocket Estimation rules: `phase` gained the Dash Call round, `bid_kind` became flags so a passed seat keeps showing its last bid, and `dealer` became `first`, because the previous declarer now acts first.
 
@@ -83,7 +91,9 @@ Hand scores spread wide: with random play in full games, Sa'aydeh multiplier inc
 - `n_hands=18`: full games, where totals and the Sa'aydeh multiplier carry across hands.
 - The dealer is random per episode. A hand where everyone passes ends with a reward of 0 for all four seats and counts as one of the episode's hands.
 
-## Sketch of the training loop (next step)
+## Sketch of a PPO training loop
+
+The trainer we have uses Deep Monte Carlo instead (`estimation/dmc.py`).
 
 ```python
 env = SelfPlayVecEnv(num_envs=256, n_hands=1, start_hand="random", reward_scale=1 / 20, seed=0)

@@ -11,6 +11,9 @@ dev = [
     "pettingzoo>=1.24",
     "pytest>=8",
 ]
+train = [
+    "torch>=2.4",
+]
 
 [tool.uv]
 package = false  # run from the repo root; nothing is built or published
